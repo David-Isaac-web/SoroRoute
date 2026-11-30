@@ -37,13 +37,14 @@ class RegistrationService {
    *                 or the address has reached its alias limit.
    */
   async register(username, address) {
+    const normalizedUsername = username.trim();
     const aliasCount = await this.db.countAliasesForAddress(address);
     if (aliasCount >= MAX_ALIASES_PER_ADDRESS) {
       throw new CONFLICT('Address has reached the maximum number of aliases');
     }
 
     try {
-      await this.db.createRegistration(username, address);
+      await this.db.createRegistration(normalizedUsername, address);
     } catch (err) {
       if (!isUniqueViolation(err)) {
         throw err;
@@ -51,7 +52,7 @@ class RegistrationService {
 
       // A concurrent request won the race. Distinguish an idempotent
       // re-registration of the same pair from a genuine conflict.
-      const existing = await this.db.getRegistration(username);
+      const existing = await this.db.getRegistration(normalizedUsername);
       if (existing && existing.address === address) {
         return { ok: true, already_registered: true };
       }

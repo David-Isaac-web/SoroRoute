@@ -61,6 +61,7 @@ process.env.ADMIN_API_KEY = 'test-admin-key';
 
 // Load app and helpers after mocks are in place.
 const { app } = require('../server');
+const { logger } = require('../src/logger');
 const {
   redactSensitiveData,
   extractUserId,
@@ -260,6 +261,94 @@ describe('Admin Audit Logging System', () => {
       await new Promise((resolve) => setImmediate(resolve));
 
       expect(mockAuditLogCreate).not.toHaveBeenCalled();
+    });
+
+    it('schedules the audit write after the response finishes without awaiting it', () => {
+      const prismaClient = {
+        auditLog: {
+          create: jest.fn(() => new Promise(() => {})),
+        },
+      };
+      const middleware = createAuditLogMiddleware({ prismaClient });
+      const req = {
+        method: 'POST',
+        originalUrl: '/admin/test',
+        path: '/admin/test',
+        headers: {},
+        body: {},
+      };
+      let finishResponse;
+      const res = {
+        statusCode: 204,
+        on: jest.fn((event, callback) => {
+          if (event === 'finish') finishResponse = callback;
+        }),
+      };
+      const next = jest.fn();
+      const setImmediateSpy = jest
+        .spyOn(global, 'setImmediate')
+        .mockImplementation(() => 0);
+
+      try {
+        middleware(req, res, next);
+        expect(next).toHaveBeenCalledTimes(1);
+
+        finishResponse();
+
+        expect(setImmediateSpy).toHaveBeenCalledWith(expect.any(Function));
+        expect(prismaClient.auditLog.create).not.toHaveBeenCalled();
+
+        setImmediateSpy.mock.calls[0][0]();
+        expect(prismaClient.auditLog.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({ action: 'POST /admin/test' }),
+        });
+      } finally {
+        setImmediateSpy.mockRestore();
+      }
+    });
+
+    it('logs a failed asynchronous write without propagating it to the response', async () => {
+      const error = new Error('database unavailable');
+      const prismaClient = {
+        auditLog: { create: jest.fn().mockRejectedValue(error) },
+      };
+      const middleware = createAuditLogMiddleware({ prismaClient });
+      const req = {
+        method: 'POST',
+        originalUrl: '/admin/test',
+        path: '/admin/test',
+        headers: {},
+        body: {},
+      };
+      let finishResponse;
+      const res = {
+        statusCode: 204,
+        on: jest.fn((event, callback) => {
+          if (event === 'finish') finishResponse = callback;
+        }),
+      };
+      const next = jest.fn();
+      const setImmediateSpy = jest
+        .spyOn(global, 'setImmediate')
+        .mockImplementation(() => 0);
+      const loggerErrorSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+
+      try {
+        middleware(req, res, next);
+        expect(next).toHaveBeenCalledTimes(1);
+
+        finishResponse();
+        await setImmediateSpy.mock.calls[0][0]();
+
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(loggerErrorSpy).toHaveBeenCalledWith(
+          '[auditLog] Failed to persist audit log for POST /admin/test:',
+          error,
+        );
+      } finally {
+        setImmediateSpy.mockRestore();
+        loggerErrorSpy.mockRestore();
+      }
     });
 
     it('does not crash request if audit log persistence fails', async () => {

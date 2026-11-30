@@ -4,7 +4,6 @@ const net = require('net');
 const { Queue, Worker, UnrecoverableError } = require('bullmq');
 const { createRedisConnection } = require('./config/redis');
 const { logger } = require('./logger');
-const { shouldFallbackToLocalRegistry } = require('./utils');
 const { decryptSecret } = require('./utils/webhookSecret');
 const {
   shouldFallbackToLocalRegistry,
@@ -793,7 +792,11 @@ const moveToDLQ = async (prisma, poolRunFn, webhook, lastError = null) => {
   // The webhook stays registered; a new payment will retry fresh.
   await markWebhookSuccess(prisma, poolRunFn, webhook.id, now);
 
-  const lastError = lastError && lastError.message ? lastError.message : (lastError ? String(lastError) : null);
+  const formattedLastError = lastError && lastError.message
+    ? lastError.message
+    : lastError
+      ? String(lastError)
+      : null;
 
   // Emit a structured warning so operators can alert on DLQ transitions
   // without polling the DLQ API.
@@ -802,7 +805,7 @@ const moveToDLQ = async (prisma, poolRunFn, webhook, lastError = null) => {
     eventId: payload.event_id,
     username: webhook.username,
     url: webhook.url,
-    lastError,
+    lastError: formattedLastError,
   });
 
   // Optionally notify an external operator endpoint when configured. Failures

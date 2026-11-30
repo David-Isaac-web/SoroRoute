@@ -184,6 +184,21 @@ describe('#613 username aliases', () => {
   });
 
   describe('GET /lookup?all=true returns all aliases', () => {
+    test('trims surrounding whitespace from an address lookup', async () => {
+      prisma.user.findFirst.mockResolvedValue({ username: 'payments*localhost' });
+
+      const res = await request(app)
+        .get('/lookup')
+        .query({ address: ` ${ADDRESS} ` });
+
+      expect(res.status).toBe(200);
+      expect(prisma.user.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ address: ADDRESS }),
+        }),
+      );
+    });
+
     test('returns primary and all usernames for an address with multiple registrations', async () => {
       prisma.user.findMany.mockResolvedValue([
         { username: 'payments*localhost' },
@@ -227,6 +242,28 @@ describe('#613 username aliases', () => {
 
       const arg = prisma.user.findMany.mock.calls[0][0];
       expect(arg.where).toMatchObject({ deletedAt: null });
+    });
+  });
+
+  describe('GET /federation trims whitespace around usernames', () => {
+    test('resolves a padded federation username', async () => {
+      prisma.user.findFirst.mockResolvedValue({
+        username: 'alice*localhost',
+        address: ADDRESS,
+        memoType: null,
+        memo: null,
+      });
+
+      const res = await request(app)
+        .get('/federation')
+        .query({ q: ' alice *localhost ' });
+
+      expect(res.status).toBe(200);
+      expect(prisma.user.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { username: 'alice*localhost', deletedAt: null },
+        }),
+      );
     });
   });
 

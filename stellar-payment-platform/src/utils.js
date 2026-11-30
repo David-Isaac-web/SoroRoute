@@ -36,7 +36,11 @@ const PRIMARY_USERNAME_ORDER = [{ isPrimary: 'desc' }, { createdAt: 'asc' }];
 function normalizeNameTag(value) {
   const trimmed = typeof value === 'string' ? value.trim() : '';
   if (!trimmed) return '';
-  return trimmed.includes('*') ? trimmed : `${trimmed}*${DEFAULT_FEDERATION_DOMAIN}`;
+  const separator = trimmed.indexOf('*');
+  if (separator === -1) return `${trimmed}*${DEFAULT_FEDERATION_DOMAIN}`;
+  const username = trimmed.slice(0, separator).trim();
+  const domain = trimmed.slice(separator + 1).trim();
+  return `${username}*${domain}`;
 }
 
 function validateMemo(memoType, memo) {
