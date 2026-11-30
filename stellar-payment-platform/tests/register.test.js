@@ -156,6 +156,20 @@ describe('POST /api/v1/register — is_primary field (issue #76)', () => {
     expect(res.body.is_primary).toBe(true);
   });
 
+  it('trims a padded username before storing it', async () => {
+    const res = await request(app)
+      .post('/api/v1/register')
+      .set('Content-Type', 'application/json')
+      .send(makeRegisterPayload({ username: '  alice123  ' }));
+
+    expect(res.status).toBe(201);
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ username: 'alice123*localhost' }),
+      }),
+    );
+  });
+
   // ── Acceptance criterion 2 ──
   it('returns is_primary: false for the second username registered to the same address', async () => {
     // Address already has one username registered
