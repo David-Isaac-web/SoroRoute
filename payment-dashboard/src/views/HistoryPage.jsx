@@ -1,9 +1,15 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import NetworkBadge from '../NetworkBadge';
 import ScrollToTop from '../ScrollToTop';
-import LoadingSpinner from '../LoadingSpinner';
+import LoadingSpinner from '../components/LoadingSpinner';
 import MobileNav from './MobileNav';
-import { NAV_STORAGE_KEY, formatShortAddress, useNavState, useWalletMenu } from './shared';
+import {
+  HORIZON_BASE,
+  NAV_STORAGE_KEY,
+  formatShortAddress,
+  useNavState,
+  useWalletMenu,
+} from './shared';
 
 /**
  * @typedef {Object} HistoryEntry
@@ -86,7 +92,15 @@ function HistoryPage({
   /** @type {[string | null, (value: string | null | ((prev: string | null) => string | null)) => void]} */
   const [expandedId, setExpandedId] = useState(null);
   const [refreshIndex, setRefreshIndex] = useState(0);
-  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ address: userPublicKey, page: 1 });
+  const page = pagination.address === userPublicKey ? pagination.page : 1;
+  const setPage = (update) => {
+    setPagination((current) => {
+      const currentPage = current.address === userPublicKey ? current.page : 1;
+      const nextPage = typeof update === 'function' ? update(currentPage) : update;
+      return { address: userPublicKey, page: nextPage };
+    });
+  };
   const [hasMore, setHasMore] = useState(false);
   const {
     menuRef,
@@ -284,10 +298,6 @@ function HistoryPage({
     run();
     return () => controller.abort();
   }, [loadHistory, refreshIndex, userPublicKey, page]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [userPublicKey]);
 
   useEffect(() => {
     const handleUpdate = () => {
