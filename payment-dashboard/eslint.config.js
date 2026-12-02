@@ -27,4 +27,10 @@ export default defineConfig([
       globals: { ...globals.browser, ...globals.mocha, cy: 'readonly', Cypress: 'readonly' },
     },
   },
+  {
+    files: ['vite.config.js'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
 ])

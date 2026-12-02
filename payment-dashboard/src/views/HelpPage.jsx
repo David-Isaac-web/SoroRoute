@@ -235,6 +235,7 @@ function HelpPage({
               )}
               {!isFaqLoading && !faqError && (
                 <div className="help-action-content">
+                  {activeHelpAction && helpContent[activeHelpAction]}
                   {faqItems.length === 0 ? (
                     <p>No help content available yet.</p>
                   ) : (

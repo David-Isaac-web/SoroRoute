@@ -8,7 +8,7 @@ const debugEnabled = import.meta.env.VITE_DEBUG === 'true';
 
 // Simple pino configuration for the frontend
 const logger = pino({
-  level: /** @type {any} */ (import.meta).env.PROD ? 'info' : 'debug',
+  level: debugEnabled ? 'debug' : 'info',
   browser: {
     asObject: true
   },

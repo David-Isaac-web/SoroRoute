@@ -5,9 +5,6 @@ import App from './App';
 const STORAGE_KEY = 'stellar_dashboard_wallet_pubkey';
 const TEST_PUBLIC_KEY = 'GABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUV';
 
-const mockConnect = vi.fn();
-const mockDisconnect = vi.fn();
-
 vi.mock('@stellar/freighter-api', () => ({
   isConnected: vi.fn(),
   getPublicKey: vi.fn(),

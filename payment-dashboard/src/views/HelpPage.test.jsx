@@ -1,6 +1,6 @@
-import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import HelpPage from './HelpPage';
 
 const mockFaqItems = [
@@ -11,11 +11,11 @@ const mockFaqItems = [
 
 describe('HelpPage', () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('renders all FAQ items fetched from /faq.json', async () => {
-    global.fetch = jest.fn().mockResolvedValue({
+    globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve(mockFaqItems),
     });
@@ -31,12 +31,12 @@ describe('HelpPage', () => {
       expect(screen.getByText(item.answer)).toBeInTheDocument();
     });
 
-    expect(global.fetch).toHaveBeenCalledWith('/faq.json');
+    expect(globalThis.fetch).toHaveBeenCalledWith('/faq.json');
   });
 
   it('shows a loading state while the fetch is in progress', () => {
     let resolveFetch;
-    global.fetch = jest.fn().mockReturnValue(
+    globalThis.fetch = vi.fn().mockReturnValue(
       new Promise((resolve) => {
         resolveFetch = resolve;
       })
@@ -53,7 +53,7 @@ describe('HelpPage', () => {
   });
 
   it('shows an error state when the fetch fails', async () => {
-    global.fetch = jest.fn().mockRejectedValue(new Error('Network error'));
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('Network error'));
 
     render(<HelpPage />);
 

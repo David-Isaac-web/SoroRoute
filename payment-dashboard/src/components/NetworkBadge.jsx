@@ -1,5 +1,3 @@
-import React from 'react';
-
 const NETWORK_STYLES = {
   testnet: {
     label: 'Testnet',
@@ -33,7 +31,7 @@ const NETWORK_STYLES = {
 
 const DEFAULT_NETWORK = 'testnet';
 
-export function resolveNetwork(value) {
+function resolveNetwork(value) {
   const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
   return normalized === 'mainnet' ? 'mainnet' : DEFAULT_NETWORK;
 }

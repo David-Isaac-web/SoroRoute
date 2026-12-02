@@ -15,7 +15,7 @@ const mockFetch = vi.fn();
 describe('HistoryPage pagination', () => {
   beforeEach(() => {
     mockFetch.mockReset();
-    global.fetch = mockFetch;
+    globalThis.fetch = mockFetch;
   });
 
   afterEach(() => {
