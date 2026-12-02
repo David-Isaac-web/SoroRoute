@@ -56,7 +56,7 @@ If you prefer Grafana to evaluate the alert directly (no Prometheus rule file re
 
 1. Go to **Alerting → Alert rules → New alert rule**.
 2. **Rule name:** `StellarTagsDBPoolWaiting`
-3. **Folder:** choose or create a folder (e.g. `Stellar Tags`).
+3. **Folder:** choose or create a folder (e.g. `TagRoute`).
 4. **Evaluation group:** create a group (e.g. `stellar-tags-db`) with an evaluation interval of `10s` (must be shorter than the `30s` duration).
 5. **Data source:** select your Prometheus data source.
 6. **Query:** enter the following PromQL:

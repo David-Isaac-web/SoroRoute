@@ -1,6 +1,6 @@
 # Webhook Signature Verification
 
-Every webhook delivery from the Stellar Tags payment platform is signed so that merchants can verify the payload originated from us and was not tampered with in transit.
+Every webhook delivery from the TagRoute payment platform is signed so that merchants can verify the payload originated from us and was not tampered with in transit.
 
 ## Signature Headers
 

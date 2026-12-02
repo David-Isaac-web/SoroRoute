@@ -1,6 +1,6 @@
-# Stellar Tags
+# TagRoute
 
-Stellar Tags is a payment platform that combines a Soroban smart contract, a Node.js server, and a React dashboard. It is structured as a small mono-repo so each piece can be developed and deployed independently while still working together as a single product.
+TagRoute is a payment platform that combines a Soroban smart contract, a Node.js server, and a React dashboard. It is structured as a small mono-repo so each piece can be developed and deployed independently while still working together as a single product.
 
 ## What is inside
 
@@ -518,6 +518,18 @@ address is its primary; reverse (`type=id`) federation lookups resolve to it.
   - `409 Conflict`: Username already taken, or the address already has the maximum of 5 usernames.
   - `500 Internal Server Error`: Database lookup or insertion failed.
 
+### `GET /username-availability`
+Checks whether a username can be registered. The result is advisory; the
+registration endpoint remains authoritative if another user claims the name
+after the check.
+- **Query Parameter:** `username` (string) - 3-20 characters using letters,
+  numbers, or hyphens.
+- **Returns:** `{ username, available }`; reserved names and existing names
+  return `available: false` with a `reason` of `reserved` or `taken`.
+- **Status Codes:**
+  - `200 OK`: Availability check completed.
+  - `400 Bad Request`: Invalid or missing username.
+
 ### `GET /lookup`
 Resolves a given Stellar address to its registered username. When an address has
 several usernames, the primary one is returned.
@@ -776,29 +788,7 @@ Upon successful deployment, the tool automatically updates the contract address 
 
 See [LICENSE](LICENSE).
 
-## Handsoff notes
-
-<!-- handsoff-issue-110 -->
-- #110: webhookWorker.js does not emit notification when webhook is moved to DLQ
-
-<!-- handsoff-issue-64 -->
-- #64: registrationService.js does not trim whitespace from usernames before storage
-
-<!-- handsoff-issue-66 -->
-- #66: Missing OPTIONS preflight CORS response on admin endpoints returns 405
-
-<!-- handsoff-issue-67 -->
-- #67: Soroban contract does not enforce a minimum payment amount (allows amount=0)
-
-<!-- handsoff-issue-229 -->
-- #229: [#62] `RegistrationPage.jsx` does not debounce the username availability check
+## Handoff note
 
 <!-- handsoff-issue-250 -->
 - #250: [#83] Smart contract `route_batch` does not return per-recipient result status
-
-<!-- handsoff-issue-41 -->
-- #41: `AnalyticsPage.jsx` chart renders with empty state after API error instead of error message
-<!-- handsoff-issue-69 -->
-- #69: CI `soroban.yml` workflow does not run contract unit tests
-<!-- handsoff-issue-35 -->
-- #35: `docker-compose.yml` `test` profile exposes database port 5433 without authentication

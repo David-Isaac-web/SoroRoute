@@ -1,6 +1,6 @@
 # Webhook Signature Verification
 
-Every webhook POST sent by Stellar Tags includes an HMAC-SHA256 signature so
+Every webhook POST sent by TagRoute includes an HMAC-SHA256 signature so
 merchants can confirm the request genuinely came from the platform and has not
 been tampered with in transit.
 

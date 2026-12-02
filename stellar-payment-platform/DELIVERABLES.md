@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-Successfully implemented **enterprise-grade multi-signer account verification** for the Stellar Tags platform. The system now validates that wallet account registrations meet threshold-based signing requirements as configured on the Stellar ledger.
+Successfully implemented **enterprise-grade multi-signer account verification** for the TagRoute platform. The system now validates that wallet account registrations meet threshold-based signing requirements as configured on the Stellar ledger.
 
 ### Key Achievement
 ✅ **Fulfills all acceptance criteria**: Fetches signers from Horizon, calculates weights, verifies thresholds, and validates authorization requirements.

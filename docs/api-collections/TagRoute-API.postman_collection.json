@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Stellar Tags API",
-    "description": "API Blueprint Collection for Stellar Tags (/lookup, /register, /health, and /transactions/export), following standardized JSON response and error envelopes according to JSend/API error specifications.\n\nAPI Versioning: clients may select the API version via the `API-Version` header (e.g. `API-Version: 2`) or via the URL prefix (`/v1/...` or `/v2/...`). When neither is provided the API defaults to v1. See the \"API Versioning\" section of the README for the v1 -> v2 change log and the v1 end-of-life date.",
+    "name": "TagRoute API",
+    "description": "API Blueprint Collection for TagRoute (/lookup, /register, /health, and /transactions/export), following standardized JSON response and error envelopes according to JSend/API error specifications.\n\nAPI Versioning: clients may select the API version via the `API-Version` header (e.g. `API-Version: 2`) or via the URL prefix (`/v1/...` or `/v2/...`). When neither is provided the API defaults to v1. See the \"API Versioning\" section of the README for the v1 -> v2 change log and the v1 end-of-life date.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [

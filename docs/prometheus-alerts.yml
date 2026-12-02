@@ -9,7 +9,7 @@ groups:
           service: stellar-tags
           component: database
         annotations:
-          summary: "Stellar Tags DB pool saturation: queries waiting for a connection"
+          summary: "TagRoute DB pool saturation: queries waiting for a connection"
           description: >-
             The metric stellar_tags_db_pool_queries_waiting has been above 5 for
             more than 30 seconds (current value: {{ $value }}). This indicates

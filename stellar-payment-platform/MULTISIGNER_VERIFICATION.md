@@ -2,7 +2,7 @@
 
 ## Overview
 
-This module implements enterprise-grade multi-signer account verification for the Stellar Tags platform. It enables support for accounts using multiple signatories with threshold-based authorization, ensuring that registration requests meet the account's signing requirements as configured on the Stellar ledger.
+This module implements enterprise-grade multi-signer account verification for the TagRoute platform. It enables support for accounts using multiple signatories with threshold-based authorization, ensuring that registration requests meet the account's signing requirements as configured on the Stellar ledger.
 
 ## Key Concepts
 
@@ -351,7 +351,7 @@ No changes required. The system is **fully backward compatible**:
    account.setThreshold('high', 20);  // All signers combined
    ```
 
-3. **Register on Stellar Tags**
+3. **Register on TagRoute**
    ```bash
    curl -X POST http://localhost:5000/register \
      -H "Content-Type: application/json" \

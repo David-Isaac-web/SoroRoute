@@ -1,6 +1,6 @@
-# Contributing to Stellar Tags
+# Contributing to TagRoute
 
-Thanks for your interest in improving Stellar Tags! This guide walks you through the development workflow, conventions, and review process so you can get productive quickly.
+Thanks for your interest in improving TagRoute! This guide walks you through the development workflow, conventions, and review process so you can get productive quickly.
 
 > **Security:** Please do not report security vulnerabilities through public issues or pull requests. See [SECURITY.md](SECURITY.md) for our responsible disclosure process.
 

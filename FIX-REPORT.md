@@ -1,4 +1,4 @@
-# Stellar Tags — Dockerfile-backend Multi-Stage Refactor: Findings & Fix Report
+# TagRoute — Dockerfile-backend Multi-Stage Refactor: Findings & Fix Report
 
 Repo: `madisonsc52-del/stellar-tags` · Fix validated on 2026-08-24 · Files changed: `Dockerfile-backend`, `.dockerignore`
 

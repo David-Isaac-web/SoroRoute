@@ -1,4 +1,4 @@
-# Stellar Tags — GitHub Issues
+# TagRoute — GitHub Issues
 
 ---
 
@@ -2857,7 +2857,7 @@ The system allows creating webhooks via the registration flow and lists them, bu
 
 ---
 
-## Issue #125: `docs/api-collections/Stellar-Tags-API.postman_collection.json` is missing admin and activity endpoints
+## Issue #125: `docs/api-collections/TagRoute-API.postman_collection.json` is missing admin and activity endpoints
 
 **Summary:**
 The Postman collection in `docs/api-collections/` covers only the core endpoints (`/federation`, `/register`, `/lookup`). The admin export, routing stats, audit logs, activity trail, and metrics endpoints are absent. Contributors and integration partners using the collection for testing cannot test these endpoints without building requests from scratch. The collection must be updated to include all documented endpoints.

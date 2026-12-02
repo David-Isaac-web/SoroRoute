@@ -15,9 +15,9 @@ const swaggerOptions = {
   definition: {
     openapi: '3.0.0',
     info: {
-      title: 'Stellar Tags API',
+      title: 'TagRoute API',
       version: '1.0.0',
-      description: 'API for Stellar Tags',
+      description: 'API for TagRoute',
     },
     servers: [
       {

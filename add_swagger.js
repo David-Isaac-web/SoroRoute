@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generates an OpenAPI 3.1 specification for the Stellar Tags API and
+ * Generates an OpenAPI 3.1 specification for the TagRoute API and
  * publishes it to docs/openapi.json.
  *
  * Usage:
@@ -18,7 +18,7 @@ const path = require('path');
 const spec = {
   openapi: '3.1.0',
   info: {
-    title: 'Stellar Tags API',
+    title: 'TagRoute API',
     version: '1.0.0',
     description:
       'API for creating, discovering and managing Stellar address tags.',

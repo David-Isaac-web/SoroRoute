@@ -1,12 +1,12 @@
 # Grafana Dashboard - DB Pool Monitoring
 
-This document describes the Grafana dashboard for monitoring the Stellar Tags
+This document describes the Grafana dashboard for monitoring the TagRoute
 database connection pool and system resources.
 
 ## Prerequisites
 
 1. A running [Prometheus](https://prometheus.io/) instance scraping the
-   `/metrics` endpoint of the Stellar Tags server.
+   `/metrics` endpoint of the TagRoute server.
 2. Grafana with the Prometheus datasource configured.
 
 ## Importing the Dashboard

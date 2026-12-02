@@ -12,7 +12,7 @@
       }
     ]
   },
-  "description": "Monitors Prisma connection pool health, HTTP request performance, and system resources for the Stellar Tags payment platform.",
+  "description": "Monitors Prisma connection pool health, HTTP request performance, and system resources for the TagRoute payment platform.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -697,7 +697,7 @@
   "time": { "from": "now-6h", "to": "now" },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Stellar Tags - DB Pool Monitoring",
+  "title": "TagRoute - DB Pool Monitoring",
   "uid": "stellar-tags-db-pool",
   "version": 1,
   "weekStart": ""

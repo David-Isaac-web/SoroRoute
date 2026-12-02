@@ -1,6 +1,6 @@
 # Security Policy
 
-Stellar Tags is a public-facing payment platform, and we take the security of our
+TagRoute is a public-facing payment platform, and we take the security of our
 users and their funds seriously. This document explains which versions are
 supported, how to report a vulnerability responsibly, and what you can expect
 from us after you do.
@@ -66,8 +66,8 @@ but we cannot offer monetary rewards at this time.
 
 ## Scope
 
-This policy applies to the Stellar Tags repository, including the frontend,
+This policy applies to the TagRoute repository, including the frontend,
 backend, and Soroban contracts. Vulnerabilities in third-party dependencies
 should be reported upstream, though we appreciate a heads-up if they affect us.
 
-Thank you for helping keep Stellar Tags and its users safe.
+Thank you for helping keep TagRoute and its users safe.
