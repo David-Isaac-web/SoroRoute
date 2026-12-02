@@ -83,6 +83,12 @@
     "postgresql",
     "gitignore",
     "monorepo",
-    "repo"
+    "repo",
+    "CCPA",
+    "TRUNC",
+    "SSRF",
+    "OTLP",
+    "WCAG",
+    "whsec"
   ]
 }

@@ -5,19 +5,17 @@
     "version": "1.0.0",
     "description": "OpenAPI specification for the TagRoute API. Covers the documented endpoints for tags, addresses, activity, and stats.",
     "license": {
-      "name": "MIT"
+      "name": "MIT",
+      "identifier": "MIT"
     }
   },
   "servers": [
     {
-      "url": "http://localhost:3000",
-      "description": "Local development server"
-    },
-    {
-      "url": "https://api.stellartags.example",
-      "description": "Production server"
+      "url": "/",
+      "description": "API host serving this specification"
     }
   ],
+  "security": [],
   "tags": [
     { "name": "Tags", "description": "Stellar address tag operations" },
     { "name": "Addresses", "description": "Stellar address lookups" },
@@ -188,7 +186,8 @@
                 "schema": { "$ref": "#/components/schemas/Stats" }
               }
             }
-          }
+          },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
         }
       }
     },
@@ -270,6 +269,12 @@
       },
       "Forbidden": {
         "description": "Insufficient permissions",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Request rate limit exceeded",
         "content": {
           "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
         }

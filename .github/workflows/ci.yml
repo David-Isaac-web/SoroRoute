@@ -10,6 +10,22 @@ jobs:
   backend-checks:
     name: Backend Build & Test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.9-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tagroute_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tagroute_test?schema=public
     defaults:
       run:
         working-directory: ./stellar-payment-platform
@@ -43,6 +59,9 @@ jobs:
       - name: Install Backend Dependencies
         run: npm install
 
+      - name: Apply database migrations
+        run: npm run prisma:deploy
+
       # Run the full suite with coverage so the thresholds in package.json
       # fail the build whenever coverage regresses below the floor.
       - name: Run Backend Tests (with coverage thresholds)
@@ -73,7 +92,7 @@ jobs:
     name: Verify Pinned Postgres Version (#17)
     runs-on: ubuntu-latest
     env:
-      EXPECTED_PG_TAG: 'postgres:16.3'
+      EXPECTED_PG_TAG: 'postgres:16.9-alpine'
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -157,6 +176,22 @@ jobs:
   test-all:
     name: Full Test Suite (test:all)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.9-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tagroute_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tagroute_test?schema=public
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -178,6 +213,10 @@ jobs:
 
       - name: Install Backend Dependencies
         run: npm install
+        working-directory: ./stellar-payment-platform
+
+      - name: Apply backend database migrations
+        run: npm run prisma:deploy
         working-directory: ./stellar-payment-platform
 
       - name: Run test:all
