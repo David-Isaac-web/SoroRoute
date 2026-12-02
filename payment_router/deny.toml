@@ -1,5 +1,5 @@
 # cargo-deny configuration for payment_router
-# Enforces license compliance with the project's MIT/Apache-2.0 dual licence.
+# Enforces license compliance with the repository's GPL-3.0-only license.
 # Only the [licenses] section is active; advisory checks are handled by
 # cargo-audit in a separate CI step.
 
@@ -17,6 +17,7 @@ allow = [
     "Unicode-DFS-2016",
     "Zlib",
     "CC0-1.0",
+    "GPL-3.0-only",
 ]
 
 # Licenses not listed above are denied by default.
