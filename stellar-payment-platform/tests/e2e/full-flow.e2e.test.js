@@ -50,6 +50,12 @@ const WEBHOOK_SECRET = process.env.E2E_WEBHOOK_SECRET || '';
 
 // Unique prefix so records created by this run can be purged afterwards.
 const RUN_PREFIX = e2ePrefix('full-flow');
+const runAgainstLiveStack = Boolean(
+  process.env.E2E_BASE_URL &&
+    process.env.E2E_WEBHOOK_URL &&
+    process.env.E2E_WEBHOOK_SECRET,
+);
+const liveDescribe = runAgainstLiveStack ? describe : describe.skip;
 
 // Shared state threaded through the sequential steps.
 const state = {
@@ -79,7 +85,7 @@ function buildTestPublicKey(seed) {
   return out;
 }
 
-describe('Full flow: register -> federation -> payment -> webhook', () => {
+liveDescribe('Full flow: register -> federation -> payment -> webhook', () => {
   jest.setTimeout(60000);
 
   beforeAll(() => {
@@ -88,7 +94,7 @@ describe('Full flow: register -> federation -> payment -> webhook', () => {
 
   afterAll(async () => {
     // Purge every record created under this run's prefix.
-    await purgeTestRecords(RUN_PREFIX);
+    await purgeTestRecords(RUN_PREFIX, state.paymentIntentId);
   });
 
   // --------------------------------------------------------------------------

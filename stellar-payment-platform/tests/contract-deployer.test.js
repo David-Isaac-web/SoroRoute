@@ -13,8 +13,9 @@ const {
   setEnvVariable,
   updateAllConfigs,
   compileAndOptimizeWasm,
-  executeDeploy,
-  executeUpgrade,
+  deployContract,
+  upgradeContract,
+  validateOptions,
   NETWORKS,
 } = require('../../scripts/deploy');
 
@@ -153,46 +154,30 @@ describe('Soroban Contract Deployer CLI', () => {
     });
   });
 
-  describe('executeDeploy (dry-run)', () => {
-    it('simulates deployment and updates config files', async () => {
-      const testEnv = path.join(tmpDir, '.env.deploytest');
-      fs.writeFileSync(testEnv, '', 'utf8');
-
-      const result = await executeDeploy({
-        network: 'testnet',
-        dryRun: true,
-        envFiles: [testEnv],
-        updateSharedJs: false,
-      });
-
-      expect(result).toHaveProperty('contractId');
-      expect(result).toHaveProperty('wasmHash');
-      expect(result.contractId).toMatch(/^CA7Q/);
-
-      const content = fs.readFileSync(testEnv, 'utf8');
-      expect(content).toContain(`CONTRACT_ID="${result.contractId}"`);
+  describe('deployContract (dry-run)', () => {
+    it('does not return a contract ID or invoke the network', () => {
+      expect(deployContract({ network: 'testnet', dryRun: true }, 'payment_router.optimized.wasm'))
+        .toBeNull();
     });
   });
 
-  describe('executeUpgrade (dry-run)', () => {
-    it('simulates contract upgrade with target contract ID', async () => {
-      const result = await executeUpgrade({
+  describe('upgradeContract (dry-run)', () => {
+    it('logs the planned upgrade without invoking the network', () => {
+      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+      upgradeContract({
         contractId: 'CDTARGETCONTRACT12345',
         network: 'testnet',
         dryRun: true,
-      });
-
-      expect(result).toHaveProperty('contractId', 'CDTARGETCONTRACT12345');
-      expect(result).toHaveProperty('newWasmHash');
+      }, 'CDTARGETCONTRACT12345', 'payment_router.optimized.wasm');
+      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('stellar contract install'));
+      logSpy.mockRestore();
     });
 
-    it('throws error when contractId is missing for upgrade', async () => {
-      await expect(
-        executeUpgrade({
-          network: 'testnet',
-          dryRun: true,
-        })
-      ).rejects.toThrow(/Missing target contract ID/);
+    it('rejects an upgrade with a missing contract ID', () => {
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      expect(validateOptions({ command: 'upgrade', network: 'testnet' })).toBe(false);
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Missing --contract-id'));
+      errorSpy.mockRestore();
     });
   });
 

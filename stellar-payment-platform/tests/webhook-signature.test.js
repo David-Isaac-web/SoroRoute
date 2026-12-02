@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const dns = require('dns');
 const request = require('supertest');
 
 jest.mock('@stellar/stellar-sdk', () => ({
@@ -71,10 +72,14 @@ describe('POST /api/v1/webhooks/verify-test', () => {
 describe('sendWebhook — timestamp-prefixed HMAC signature (issue #14)', () => {
   beforeEach(() => {
     global.fetch = jest.fn();
+    jest.spyOn(dns.promises, 'lookup').mockResolvedValue([
+      { address: '93.184.216.34', family: 4 },
+    ]);
   });
 
   afterEach(() => {
     delete global.fetch;
+    jest.restoreAllMocks();
   });
 
   test('sends X-Webhook-Timestamp header as a Unix timestamp (integer seconds)', async () => {

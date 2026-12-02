@@ -9,6 +9,12 @@ const {
   SOFT_DELETE_RETENTION_DAYS,
 } = require('../src/soft-delete-purge-cron');
 
+const transactionMock = (getPrisma) => jest.fn((operationsOrCallback) =>
+  Array.isArray(operationsOrCallback)
+    ? Promise.all(operationsOrCallback)
+    : operationsOrCallback(getPrisma()),
+);
+
 describe('soft-delete-purge-cron', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -24,13 +30,16 @@ describe('soft-delete-purge-cron', () => {
       const prisma = {
         user,
         activityLog,
-        $transaction: jest.fn(async (fn) => fn(prisma)),
+        $transaction: transactionMock(() => prisma),
       };
       return prisma;
     }
 
     it('permanently deletes users soft-deleted before the retention window', async () => {
-      const prisma = buildPrismaMock({ deletedCount: 2 });
+      const prisma = buildPrismaMock({
+        expiredUsers: [{ username: 'user-1' }],
+        deletedCount: 2,
+      });
 
       const purged = await runSoftDeletePurge(prisma);
 
@@ -47,7 +56,7 @@ describe('soft-delete-purge-cron', () => {
     });
 
     it('deletes activity logs for purged users inside the transaction before deleting users', async () => {
-      const expiredUsers = [{ id: 'user-1' }, { id: 'user-2' }];
+      const expiredUsers = [{ username: 'user-1' }, { username: 'user-2' }];
       const prisma = buildPrismaMock({ expiredUsers, deletedCount: 2 });
 
       const purged = await runSoftDeletePurge(prisma);
@@ -65,7 +74,7 @@ describe('soft-delete-purge-cron', () => {
     });
 
     it('leaves no activity log rows for purged user IDs after purge', async () => {
-      const expiredUsers = [{ id: 'user-1' }, { id: 'user-2' }];
+      const expiredUsers = [{ username: 'user-1' }, { username: 'user-2' }];
       const prisma = buildPrismaMock({ expiredUsers, deletedCount: 2 });
 
       // Simulate a real store so we can assert on the post-purge state.
@@ -87,7 +96,7 @@ describe('soft-delete-purge-cron', () => {
 
       await runSoftDeletePurge(prisma);
 
-      const purgedIds = expiredUsers.map((u) => u.id);
+      const purgedIds = expiredUsers.map((u) => u.username);
       const remaining = activityLogRows.filter((row) => purgedIds.includes(row.userId));
       expect(remaining).toHaveLength(0);
       expect(activityLogRows).toEqual([{ id: 'log-3', userId: 'user-3' }]);
@@ -99,7 +108,7 @@ describe('soft-delete-purge-cron', () => {
       const prisma = {
         user: { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn() },
         activityLog: { deleteMany: jest.fn() },
-        $transaction: jest.fn(async (fn) => fn(prisma)),
+        $transaction: transactionMock(() => prisma),
       };
 
       scheduleSoftDeletePurgeJob(prisma);
@@ -115,11 +124,11 @@ describe('soft-delete-purge-cron', () => {
 
       const prisma = {
         user: {
-          findMany: jest.fn().mockResolvedValue([{ id: 'user-1' }]),
+          findMany: jest.fn().mockResolvedValue([{ username: 'user-1' }]),
           deleteMany: jest.fn().mockResolvedValue({ count: 4 }),
         },
         activityLog: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
-        $transaction: jest.fn(async (fn) => fn(prisma)),
+        $transaction: transactionMock(() => prisma),
       };
 
       scheduleSoftDeletePurgeJob(prisma);
@@ -137,11 +146,11 @@ describe('soft-delete-purge-cron', () => {
 
       const prisma = {
         user: {
-          findMany: jest.fn().mockResolvedValue([{ id: 'user-1' }]),
+          findMany: jest.fn().mockResolvedValue([{ username: 'user-1' }]),
           deleteMany: jest.fn().mockRejectedValue(new Error('db down')),
         },
         activityLog: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
-        $transaction: jest.fn(async (fn) => fn(prisma)),
+        $transaction: transactionMock(() => prisma),
       };
 
       scheduleSoftDeletePurgeJob(prisma);

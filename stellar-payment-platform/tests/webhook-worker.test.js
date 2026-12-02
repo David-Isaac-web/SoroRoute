@@ -53,6 +53,7 @@ const {
   startWebhookWorker,
   closeWebhookQueue,
   processWebhookJob,
+  applyWebhookPaymentIntentStatus,
   detectSsrfTarget,
   assertSafeWebhookUrl,
   classifyIpAddress,
@@ -305,23 +306,23 @@ describe('webhook BullMQ delivery', () => {
   test('respects WEBHOOK_CONCURRENCY env var for concurrency cap (issue #26)', () => {
     process.env.WEBHOOK_CONCURRENCY = '3';
     try {
-      jest.resetModules();
-      const { Worker: W } = require('bullmq');
-      const { startWebhookWorker: start, closeWebhookQueue: close } = require('../src/webhookWorker');
+      jest.isolateModules(() => {
+        const { Worker: isolatedWorker } = require('bullmq');
+        const { startWebhookWorker: start, closeWebhookQueue: close } = require('../src/webhookWorker');
 
-      const deps = { prisma: { webhook: {} }, poolRunFn: jest.fn() };
-      start(deps);
+        const deps = { prisma: { webhook: {} }, poolRunFn: jest.fn() };
+        start(deps);
 
-      expect(W).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.any(Function),
-        expect.objectContaining({ concurrency: 3 }),
-      );
+        expect(isolatedWorker).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.any(Function),
+          expect.objectContaining({ concurrency: 3 }),
+        );
 
-      close();
+        close();
+      });
     } finally {
       delete process.env.WEBHOOK_CONCURRENCY;
-      jest.resetModules();
     }
   });
 
@@ -420,6 +421,29 @@ describe('webhook BullMQ delivery', () => {
       expect.objectContaining({ connection: expect.any(Object) }),
     );
     expect(mockQueueAdd).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('webhook payment intent status updates', () => {
+  test('uses the guarded payment intent transition API', async () => {
+    const prisma = {
+      paymentIntent: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'pi-1', status: 'PENDING' }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    await applyWebhookPaymentIntentStatus({
+      prisma,
+      paymentIntentId: 'pi-1',
+      nextStatus: 'PROCESSING',
+      data: { transactionHash: 'tx-1' },
+    });
+
+    expect(prisma.paymentIntent.updateMany).toHaveBeenCalledWith({
+      where: { id: 'pi-1', status: 'PENDING' },
+      data: { transactionHash: 'tx-1', status: 'PROCESSING' },
+    });
   });
 });
 
@@ -667,6 +691,11 @@ describe('SSRF protection – worker job handling', () => {
   const buildPrisma = () => ({
     webhook: {
       findUnique: jest.fn().mockResolvedValue({ failingSince: null }),
+      update: jest.fn().mockResolvedValue({}),
+    },
+    webhookEvent: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({ id: 'event-1' }),
       update: jest.fn().mockResolvedValue({}),
     },
   });

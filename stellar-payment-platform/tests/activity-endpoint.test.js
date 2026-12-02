@@ -12,6 +12,9 @@ jest.mock('@stellar/stellar-sdk', () => ({
 
 jest.mock('../prismaClient', () => ({
   prisma: {
+    user: {
+      findFirst: jest.fn(),
+    },
     activityLog: {
       count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn().mockResolvedValue([]),
@@ -20,12 +23,10 @@ jest.mock('../prismaClient', () => ({
   isPrismaConnectionError: () => false,
 }));
 
-jest.mock('../src/services/ownershipService', () => ({
-  authenticateUsernameOwner: jest.fn(),
+jest.mock('../src/multisigner-verifier', () => ({
+  verifyMultiSignerThreshold: jest.fn(),
   fetchAccountSigners: jest.fn(),
 }));
-
-jest.mock('../src/multisigner-verifier', () => ({ verifyMultiSignerThreshold: jest.fn() }));
 jest.mock('../src/db', () => ({
   poolGet: jest.fn(),
   poolRun: jest.fn(),
@@ -40,11 +41,7 @@ jest.mock('../src/cache', () => ({
 jest.mock('../src/services/registrationService', () => ({ transferAccount: jest.fn() }));
 
 const { prisma } = require('../prismaClient');
-const {
-  authenticateUsernameOwner,
-  fetchAccountSigners,
-} = require('../src/services/ownershipService');
-const { verifyMultiSignerThreshold } = require('../src/multisigner-verifier');
+const { verifyMultiSignerThreshold, fetchAccountSigners } = require('../src/multisigner-verifier');
 const { buildErrorHandler } = require('../src/middleware/errorHandler');
 const userRoutes = require('../src/routes/v1/userRoutes');
 
@@ -66,9 +63,9 @@ const MULTISIG_SIGNERS = [PRIMARY, SECONDARY];
 
 beforeEach(() => {
   jest.clearAllMocks();
-  authenticateUsernameOwner.mockResolvedValue(OWNER);
+  prisma.user.findFirst.mockResolvedValue(OWNER);
   fetchAccountSigners.mockResolvedValue(MULTISIG_SIGNERS);
-  verifyMultiSignerThreshold.mockResolvedValue({ valid: true });
+  verifyMultiSignerThreshold.mockResolvedValue({ success: true });
   prisma.activityLog.count.mockResolvedValue(0);
   prisma.activityLog.findMany.mockResolvedValue([]);
 });
@@ -80,11 +77,13 @@ describe('GET /users/:username/activity', () => {
       .set('X-Stellar-Signature', 'sig')
       .set('X-Stellar-Signer', 'GABC');
 
-    expect(authenticateUsernameOwner).toHaveBeenCalledWith({
-      username: 'ada*localhost',
-      signature: 'sig',
+    expect(verifyMultiSignerThreshold).toHaveBeenCalledWith(OWNER.address, [
+      'GABC',
+      'GSECONDARY',
+    ], {
+      operationType: 'activity',
+      providedSignatures: ['sig'],
       signerAddress: 'GABC',
-      operation: 'activity',
     });
   });
 
@@ -96,18 +95,14 @@ describe('GET /users/:username/activity', () => {
 
     expect(fetchAccountSigners).toHaveBeenCalledWith(OWNER.address);
     expect(verifyMultiSignerThreshold).toHaveBeenCalledWith(
-      expect.objectContaining({
-        signers: MULTISIG_SIGNERS,
-        signature: 'sig',
-        signerAddress: 'GABC',
-        operation: 'activity',
-        username: 'ada*localhost',
-      }),
+      OWNER.address,
+      ['GABC', 'GSECONDARY'],
+      { operationType: 'activity', providedSignatures: ['sig'], signerAddress: 'GABC' },
     );
   });
 
   test('accepts a valid secondary signer on a multisig account', async () => {
-    verifyMultiSignerThreshold.mockResolvedValue({ valid: true });
+    verifyMultiSignerThreshold.mockResolvedValue({ success: true });
 
     const res = await request(buildApp())
       .get('/users/ada*localhost/activity')
@@ -116,12 +111,14 @@ describe('GET /users/:username/activity', () => {
 
     expect(res.status).toBe(200);
     expect(verifyMultiSignerThreshold).toHaveBeenCalledWith(
-      expect.objectContaining({ signerAddress: 'GSECONDARY', signers: MULTISIG_SIGNERS }),
+      OWNER.address,
+      ['GABC', 'GSECONDARY'],
+      { operationType: 'activity', providedSignatures: ['secondary-sig'], signerAddress: 'GSECONDARY' },
     );
   });
 
   test('rejects a signer that is not in the account signer list', async () => {
-    verifyMultiSignerThreshold.mockResolvedValue({ valid: false });
+    verifyMultiSignerThreshold.mockResolvedValue({ success: false });
 
     const res = await request(buildApp())
       .get('/users/ada*localhost/activity')
@@ -129,11 +126,12 @@ describe('GET /users/:username/activity', () => {
       .set('X-Stellar-Signer', 'GSTRANGER');
 
     expect(res.status).toBe(401);
+    expect(verifyMultiSignerThreshold).not.toHaveBeenCalled();
     expect(prisma.activityLog.findMany).not.toHaveBeenCalled();
   });
 
   test('keeps working for the primary signer', async () => {
-    verifyMultiSignerThreshold.mockResolvedValue({ valid: true });
+    verifyMultiSignerThreshold.mockResolvedValue({ success: true });
 
     const res = await request(buildApp())
       .get('/users/ada*localhost/activity')
@@ -142,38 +140,38 @@ describe('GET /users/:username/activity', () => {
 
     expect(res.status).toBe(200);
     expect(verifyMultiSignerThreshold).toHaveBeenCalledWith(
-      expect.objectContaining({ signerAddress: 'GABC' }),
+      OWNER.address,
+      ['GABC', 'GSECONDARY'],
+      { operationType: 'activity', providedSignatures: ['primary-sig'], signerAddress: 'GABC' },
     );
   });
 
-  test('propagates the status of a failed ownership check', async () => {
-    const denied = new Error('Signature verification failed.');
-    denied.statusCode = 401;
-    authenticateUsernameOwner.mockRejectedValue(denied);
+  test('returns 401 when account signers cannot be fetched', async () => {
+    fetchAccountSigners.mockRejectedValue(new Error('Horizon unavailable'));
 
     const res = await request(buildApp())
       .get('/users/ada*localhost/activity')
-      .set('X-Stellar-Signature', 'sig');
+      .set('X-Stellar-Signature', 'sig')
+      .set('X-Stellar-Signer', 'GABC');
 
     expect(res.status).toBe(401);
     expect(verifyMultiSignerThreshold).not.toHaveBeenCalled();
   });
 
   test('answers 404 when the username is not registered', async () => {
-    const missing = new Error('Username not registered.');
-    missing.statusCode = 404;
-    authenticateUsernameOwner.mockRejectedValue(missing);
+    prisma.user.findFirst.mockResolvedValue(null);
 
     const res = await request(buildApp()).get('/users/nobody*localhost/activity');
     expect(res.status).toBe(404);
   });
 
   test('reads the trail of the authenticated owner, not the path parameter', async () => {
-    authenticateUsernameOwner.mockResolvedValue({ username: 'canonical*localhost' });
+    prisma.user.findFirst.mockResolvedValue({ username: 'canonical*localhost', address: 'GABC' });
 
     await request(buildApp())
       .get('/users/ADA*localhost/activity')
-      .set('X-Stellar-Signature', 'sig');
+      .set('X-Stellar-Signature', 'sig')
+      .set('X-Stellar-Signer', 'GABC');
 
     expect(prisma.activityLog.findMany.mock.calls[0][0].where.username).toBe(
       'canonical*localhost',
@@ -194,7 +192,8 @@ describe('GET /users/:username/activity', () => {
 
     const res = await request(buildApp())
       .get('/users/ada*localhost/activity')
-      .set('X-Stellar-Signature', 'sig');
+      .set('X-Stellar-Signature', 'sig')
+      .set('X-Stellar-Signer', 'GABC');
 
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual([
@@ -202,7 +201,6 @@ describe('GET /users/:username/activity', () => {
         id: 'row-1',
         action: 'webhook.created',
         metadata: { url: 'https://example.test' },
-        ip_address: '10.0.0.9',
         created_at: '2026-03-04T05:06:07.000Z',
       },
     ]);
@@ -212,7 +210,8 @@ describe('GET /users/:username/activity', () => {
   test('passes page and limit through to the query', async () => {
     await request(buildApp())
       .get('/users/ada*localhost/activity?page=3&limit=5')
-      .set('X-Stellar-Signature', 'sig');
+      .set('X-Stellar-Signature', 'sig')
+      .set('X-Stellar-Signer', 'GABC');
 
     expect(prisma.activityLog.findMany.mock.calls[0][0]).toMatchObject({ skip: 10, take: 5 });
   });
@@ -220,7 +219,8 @@ describe('GET /users/:username/activity', () => {
   test('clamps an oversized limit instead of rejecting it', async () => {
     const res = await request(buildApp())
       .get('/users/ada*localhost/activity?limit=10000')
-      .set('X-Stellar-Signature', 'sig');
+      .set('X-Stellar-Signature', 'sig')
+      .set('X-Stellar-Signer', 'GABC');
 
     expect(res.status).toBe(200);
     expect(prisma.activityLog.findMany.mock.calls[0][0].take).toBe(100);
@@ -229,7 +229,8 @@ describe('GET /users/:username/activity', () => {
   test('filters by a date range', async () => {
     await request(buildApp())
       .get('/users/ada*localhost/activity?startDate=2026-01-01&endDate=2026-02-01')
-      .set('X-Stellar-Signature', 'sig');
+      .set('X-Stellar-Signature', 'sig')
+      .set('X-Stellar-Signer', 'GABC');
 
     expect(prisma.activityLog.findMany.mock.calls[0][0].where.createdAt).toEqual({
       gte: new Date('2026-01-01'),
@@ -240,7 +241,8 @@ describe('GET /users/:username/activity', () => {
   test('rejects an unparseable date without touching the database', async () => {
     const res = await request(buildApp())
       .get('/users/ada*localhost/activity?startDate=whenever')
-      .set('X-Stellar-Signature', 'sig');
+      .set('X-Stellar-Signature', 'sig')
+      .set('X-Stellar-Signer', 'GABC');
 
     expect(res.status).toBe(400);
     expect(prisma.activityLog.findMany).not.toHaveBeenCalled();
@@ -249,22 +251,24 @@ describe('GET /users/:username/activity', () => {
   test('rejects an inverted date range', async () => {
     const res = await request(buildApp())
       .get('/users/ada*localhost/activity?startDate=2026-06-01&endDate=2026-01-01')
-      .set('X-Stellar-Signature', 'sig');
+      .set('X-Stellar-Signature', 'sig')
+      .set('X-Stellar-Signer', 'GABC');
 
     expect(res.status).toBe(400);
   });
 
   test('accepts the signature in the body, as the webhook routes do', async () => {
+    fetchAccountSigners.mockResolvedValue([...MULTISIG_SIGNERS, { key: 'GBODY', weight: 1 }]);
+
     await request(buildApp())
       .get('/users/ada*localhost/activity')
       .set('Content-Type', 'application/json')
       .send({ signature: 'body-sig', signerAddress: 'GBODY' });
 
-    expect(authenticateUsernameOwner).toHaveBeenCalledWith(
-      expect.objectContaining({ signature: 'body-sig', signerAddress: 'GBODY' }),
-    );
     expect(verifyMultiSignerThreshold).toHaveBeenCalledWith(
-      expect.objectContaining({ signature: 'body-sig', signerAddress: 'GBODY' }),
+      OWNER.address,
+      ['GABC', 'GSECONDARY', 'GBODY'],
+      { operationType: 'activity', providedSignatures: ['body-sig'], signerAddress: 'GBODY' },
     );
   });
 });

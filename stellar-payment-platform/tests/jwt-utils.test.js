@@ -65,7 +65,8 @@ describe('jwt utils (configured keys)', () => {
     it('rejects tampered tokens', () => {
       const token = jwtUtils.signToken({ username: 'alice' });
       const [header, payload, signature] = token.split('.');
-      const tampered = `${header}.${payload}.${signature.slice(0, -1)}a`;
+      const replacement = payload.endsWith('A') ? 'B' : 'A';
+      const tampered = `${header}.${payload.slice(0, -1)}${replacement}.${signature}`;
       expect(() => jwtUtils.verifyToken(tampered)).toThrow();
     });
 
@@ -177,7 +178,10 @@ describe('jwt utils (configured keys)', () => {
       jwtUtils.requireAuth(req, res, next);
 
       expect(res.status).toHaveBeenCalledWith(401);
-      expect(res.json).toHaveBeenCalledWith({ error: 'Token has expired.' });
+      expect(res.json).toHaveBeenCalledWith({
+        error: 'TOKEN_EXPIRED',
+        message: 'Your session has expired. Please log in again.',
+      });
     });
 
     it('rejects an invalid token with 401 and a generic message', () => {
@@ -188,7 +192,7 @@ describe('jwt utils (configured keys)', () => {
       jwtUtils.requireAuth(req, res, next);
 
       expect(res.status).toHaveBeenCalledWith(401);
-      expect(res.json).toHaveBeenCalledWith({ error: 'Invalid token.' });
+      expect(res.json).toHaveBeenCalledWith({ error: 'TOKEN_INVALID', message: 'Invalid token.' });
     });
 
     it('rejects a token with mismatched claims with 401 and UNAUTHENTICATED', () => {
@@ -200,7 +204,7 @@ describe('jwt utils (configured keys)', () => {
       jwtUtils.requireAuth(req, res, next);
 
       expect(res.status).toHaveBeenCalledWith(401);
-      expect(res.json).toHaveBeenCalledWith({ error: 'UNAUTHENTICATED' });
+      expect(res.json).toHaveBeenCalledWith({ error: 'TOKEN_INVALID', message: 'Invalid token.' });
       expect(next).not.toHaveBeenCalled();
     });
   });

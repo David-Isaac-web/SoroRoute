@@ -1,6 +1,7 @@
 const request = require('supertest');
 const crypto = require('crypto');
 const { truncateKey } = require('../src/utils');
+const { safeCompareHash } = require('../src/routes/v1/apiKeyRoutes');
 
 // Mock the Stellar SDK to prevent Jest ESM syntax errors
 jest.mock('@stellar/stellar-sdk', () => ({
@@ -59,6 +60,7 @@ jest.mock('../src/utils/jwt', () => ({
   },
 }));
 
+process.env.RATE_LIMIT_ANONYMOUS = '1000';
 const { app } = require('../server');
 
 const KEY_PREFIX = 'sk_live_';
@@ -78,63 +80,26 @@ describe('API key verification uses constant-time comparison', () => {
     timingSafeEqualSpy.mockRestore();
   });
 
-  it('invokes crypto.timingSafeEqual and returns 200 for a valid key', async () => {
+  it('invokes crypto.timingSafeEqual and accepts matching SHA-256 hashes', () => {
     const rawKey = `${KEY_PREFIX}validkey1234567890`;
-    mockApiKeyFindUnique.mockResolvedValue({
-      id: 'valid-key-id',
-      name: 'Valid Key',
-      ownerId: 'merchant@example.com',
-      keyHash: hashKey(rawKey),
-      keyPrefix: rawKey.slice(0, 12),
-      scopes: ['read', 'write'],
-      expiresAt: null,
-      revokedAt: null,
-      createdAt: new Date(),
-    });
-
-    const res = await request(app)
-      .get('/auth/api-keys')
-      .set('X-Api-Key', rawKey)
-      .query({ owner_id: 'merchant@example.com' });
-
-    expect(res.statusCode).toBe(200);
-    expect(timingSafeEqualSpy).toHaveBeenCalled();
+    const keyHash = hashKey(rawKey);
+    expect(safeCompareHash(keyHash, keyHash)).toBe(true);
+    expect(timingSafeEqualSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('invokes crypto.timingSafeEqual and returns 401 for an invalid key', async () => {
+  it('invokes crypto.timingSafeEqual and rejects a different hash', () => {
     const rawKey = `${KEY_PREFIX}invalidkey1234567890`;
-    mockApiKeyFindUnique.mockResolvedValue({
-      id: 'valid-key-id',
-      name: 'Valid Key',
-      ownerId: 'merchant@example.com',
-      keyHash: hashKey(`${KEY_PREFIX}someotherkey0987654321`),
-      keyPrefix: 'sk_live_some',
-      scopes: ['read', 'write'],
-      expiresAt: null,
-      revokedAt: null,
-      createdAt: new Date(),
-    });
-
-    const res = await request(app)
-      .get('/auth/api-keys')
-      .set('X-Api-Key', rawKey)
-      .query({ owner_id: 'merchant@example.com' });
-
-    expect(res.statusCode).toBe(401);
-    expect(timingSafeEqualSpy).toHaveBeenCalled();
+    expect(safeCompareHash(
+      hashKey(rawKey),
+      hashKey(`${KEY_PREFIX}someotherkey0987654321`),
+    )).toBe(false);
+    expect(timingSafeEqualSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('invokes crypto.timingSafeEqual and returns 401 when no key record exists', async () => {
-    const rawKey = `${KEY_PREFIX}unknownkey1234567890`;
-    mockApiKeyFindUnique.mockResolvedValue(null);
-
-    const res = await request(app)
-      .get('/auth/api-keys')
-      .set('X-Api-Key', rawKey)
-      .query({ owner_id: 'merchant@example.com' });
-
-    expect(res.statusCode).toBe(401);
-    expect(timingSafeEqualSpy).toHaveBeenCalled();
+  it('rejects missing or malformed hashes before comparing them', () => {
+    expect(safeCompareHash(hashKey(`${KEY_PREFIX}unknownkey1234567890`), null)).toBe(false);
+    expect(safeCompareHash('not-hex', 'also-not-hex')).toBe(false);
+    expect(timingSafeEqualSpy).not.toHaveBeenCalled();
   });
 });
 

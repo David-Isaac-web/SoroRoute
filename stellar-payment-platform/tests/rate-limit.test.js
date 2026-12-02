@@ -103,9 +103,32 @@ global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200 });
 // ── Test Suite ───────────────────────────────────────────────────────────────
 
 const VALID_ADDRESS = 'GBCDEFGHIJKLMNOPQRSTUVWXYZ';
+const ANONYMOUS_LIMIT = 10;
+const AUTHENTICATED_LIMIT = 20;
+const previousRateLimitEnv = {
+  anonymous: process.env.RATE_LIMIT_ANONYMOUS,
+  authenticated: process.env.RATE_LIMIT_AUTHENTICATED,
+};
+
+// Keep boundary tests fast while exercising the configured tier behavior.
+process.env.RATE_LIMIT_ANONYMOUS = String(ANONYMOUS_LIMIT);
+process.env.RATE_LIMIT_AUTHENTICATED = String(AUTHENTICATED_LIMIT);
 
 describe('Rate Limiting — express-rate-limit', () => {
   let app;
+
+  afterAll(() => {
+    if (previousRateLimitEnv.anonymous === undefined) {
+      delete process.env.RATE_LIMIT_ANONYMOUS;
+    } else {
+      process.env.RATE_LIMIT_ANONYMOUS = previousRateLimitEnv.anonymous;
+    }
+    if (previousRateLimitEnv.authenticated === undefined) {
+      delete process.env.RATE_LIMIT_AUTHENTICATED;
+    } else {
+      process.env.RATE_LIMIT_AUTHENTICATED = previousRateLimitEnv.authenticated;
+    }
+  });
 
   beforeEach(() => {
     jest.resetModules();
@@ -128,7 +151,7 @@ describe('Rate Limiting — express-rate-limit', () => {
         .query({ q: 'client*localhost' });
 
       expect(res.headers).toHaveProperty('ratelimit-limit');
-      expect(res.headers['ratelimit-limit']).toBe('100');
+      expect(res.headers['ratelimit-limit']).toBe(String(ANONYMOUS_LIMIT));
     });
 
     it('includes RateLimit-Remaining header on /federation', async () => {
@@ -145,7 +168,7 @@ describe('Rate Limiting — express-rate-limit', () => {
         .send({ username: 'alice', address: VALID_ADDRESS });
 
       expect(res.headers).toHaveProperty('ratelimit-limit');
-      expect(res.headers['ratelimit-limit']).toBe('100');
+      expect(res.headers['ratelimit-limit']).toBe(String(ANONYMOUS_LIMIT));
     });
 
     it('includes X-RateLimit-* legacy headers', async () => {
@@ -286,8 +309,6 @@ describe('Rate Limiting — express-rate-limit', () => {
   // ── Tiered rate limiting (authenticated vs anonymous) ────────────────────
 
   describe('tiered rate limiting', () => {
-    const ANONYMOUS_LIMIT = 100;
-    const AUTHENTICATED_LIMIT = 1000;
     const VALID_API_KEY = 'valid-api-key';
     const INVALID_API_KEY = 'invalid-api-key';
 

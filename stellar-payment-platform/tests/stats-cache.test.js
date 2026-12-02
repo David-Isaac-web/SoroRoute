@@ -271,6 +271,12 @@ describe('buildRoutingStatsCacheKey', () => {
     expect(new Set([keyDay, keyWeek, keyMonth]).size).toBe(3);
   });
 
+  it('separates Sunday-based weekly results from Monday-based weekly results', () => {
+    const mondayKey = buildRoutingStatsCacheKey({ groupBy: 'week' });
+    const sundayKey = buildRoutingStatsCacheKey({ groupBy: 'week', weekStart: 'sunday' });
+    expect(sundayKey).toBe(`${mondayKey}:sunday`);
+  });
+
   it('produces distinct keys for different date ranges', () => {
     const keyAug = buildRoutingStatsCacheKey({
       groupBy: 'month',

@@ -107,7 +107,9 @@ describe("soft-delete lookup guards", () => {
   test("GET /lookup returns 404 for a soft-deleted user's address", async () => {
     const { prisma } = require("./prismaClient");
     const { app } = require("./server");
-    prisma.user.findFirst.mockImplementation(findFirstFromTable);
+    prisma.user.findFirst.mockImplementation(({ where }) =>
+      Promise.resolve(where.deletedAt === null ? null : users[0]),
+    );
 
     const response = await request(app).get("/lookup").query({ address });
 

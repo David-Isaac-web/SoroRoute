@@ -611,8 +611,12 @@ jest.mock('./src/soft-delete-purge-cron', () => ({ scheduleSoftDeletePurgeJob: j
       .send({ username: 'admin', address: 'GBCDEFGHIJKLMNOPQRSTUVWXYZ' });
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({
-      error: "Username is reserved."
+    expect(res.body).toMatchObject({
+      success: false,
+      error: {
+        code: 'FORBIDDEN',
+        message: 'This username is reserved.',
+      },
     });
   });
 });

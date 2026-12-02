@@ -16,6 +16,7 @@ const mockWorkerOn = jest.fn();
 const mockWorkerClose = jest.fn().mockResolvedValue(undefined);
 jest.mock('bullmq', () => ({
   Queue: jest.fn(),
+  UnrecoverableError: class UnrecoverableError extends Error {},
   Worker: jest.fn().mockImplementation(function MockWorker() {
     this.on = mockWorkerOn;
     this.close = mockWorkerClose;
@@ -44,12 +45,16 @@ const {
 
 const { prisma } = require('../prismaClient');
 const { logger } = require('../src/logger');
+const dns = require('dns');
 
 // Mock global.fetch for sendWebhook calls
 global.fetch = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.spyOn(dns.promises, 'lookup').mockResolvedValue([
+    { address: '93.184.216.34', family: 4 },
+  ]);
 
   // Reset fetch mock
   global.fetch.mockResolvedValue({
@@ -76,6 +81,10 @@ beforeEach(() => {
     count: jest.fn().mockResolvedValue(0),
   };
   prisma.$transaction = jest.fn(async (queries) => Promise.all(queries));
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 describe('getWebhooksExhaustedRetries', () => {
@@ -138,6 +147,24 @@ describe('moveToDLQ', () => {
   it('emits a warn log with the webhook and event ids on DLQ transition (#109)', async () => {
     const webhook = {
       id: 'wh-1',
+      username: 'alice',
+      url: 'https://example.com/hook',
+      secret: 'secret-abc',
+      failingSince: new Date(),
+    };
+
+    await moveToDLQ(prisma, async () => {}, webhook, new Error('boom'));
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Webhook moved to DLQ',
+      expect.objectContaining({
+        webhookId: 'wh-1',
+        eventId: expect.stringContaining('dlq-wh-1-'),
+        lastError: 'boom',
+      }),
+    );
+  });
+
   it('moves an event to the DLQ after the fifth failed attempt', async () => {
     const webhook = {
       id: 'wh-exhausted',
@@ -152,8 +179,8 @@ describe('moveToDLQ', () => {
     expect(logger.warn).toHaveBeenCalledWith(
       'Webhook moved to DLQ',
       expect.objectContaining({
-        webhookId: 'wh-1',
-        eventId: expect.stringContaining('dlq-wh-1-'),
+        webhookId: 'wh-exhausted',
+        eventId: expect.stringContaining('dlq-wh-exhausted-'),
         lastError: 'boom',
       }),
     );

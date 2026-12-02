@@ -413,9 +413,10 @@ describe('GET /transactions/export', () => {
         Array.from({ length: MAX_PAGES + 1 }, (_, page) => full(page)),
       );
 
-      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
       process.env.EXPORT_MAX_PAGES = String(MAX_PAGES);
       jest.resetModules();
+      const { logger: reloadedLogger } = require('../src/logger');
+      const warnSpy = jest.spyOn(reloadedLogger, 'warn').mockImplementation(() => {});
       const cappedRoutes = require('../src/routes/v1/exportRoutes');
       const capped = express();
       capped.use('/', cappedRoutes);

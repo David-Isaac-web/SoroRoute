@@ -190,6 +190,11 @@ describe('DB Pool Monitor', () => {
     it('sets db_pool_monitoring_available to 0 and warns when $metrics is absent', () => {
       const prismaWithoutMetrics = {};
 
+      // The monitor warns only once per module lifetime. Load a fresh module
+      // so this assertion is independent of the earlier missing-metrics test.
+      jest.resetModules();
+      schedulePoolMonitoring = require('../src/db-pool-monitor').schedulePoolMonitoring;
+
       mockLogger.warn.mockClear();
       mockLogger.info.mockClear();
 

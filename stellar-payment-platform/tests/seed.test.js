@@ -287,7 +287,7 @@ describe('writeSeedData', () => {
       id: data.paymentIntents[0].id,
     });
     expect(prisma.apiKey.upsert.mock.calls[0][0].where).toEqual({
-      keyHash: data.apiKeys[0].record.keyHash,
+      id: data.apiKeys[0].record.id,
     });
   });
 

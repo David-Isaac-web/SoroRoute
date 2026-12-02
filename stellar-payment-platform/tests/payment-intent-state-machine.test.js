@@ -15,7 +15,7 @@ const {
   updatePaymentIntentStatus,
 } = require('../src/services/paymentIntentStateMachine');
 
-const { ApiError } = require('../src/errors/ApiError');
+const { ApiError } = require('../src/errors');
 
 const ALL_STATUSES = ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED'];
 
@@ -37,14 +37,14 @@ function createMockPrisma(initialStatus = 'PENDING') {
         if (where.id !== store.id) return null;
         return { ...store };
       },
-      async update({ where, data }) {
-        if (where.id !== store.id) {
-          throw new Error('Record not found');
-        }
+      async updateMany({ where, data }) {
         // Simulate a small async delay to widen the race window.
         await new Promise((resolve) => setTimeout(resolve, 5));
+        if (where.id !== store.id || where.status !== store.status) {
+          return { count: 0 };
+        }
         store.status = data.status;
-        return { ...store };
+        return { count: 1 };
       },
     },
   };
@@ -92,7 +92,7 @@ describe('payment intent state machine', () => {
             }
             expect(caught).toBeInstanceOf(ApiError);
             expect(caught.code).toBe('CONFLICT');
-            expect(caught.status).toBe(409);
+            expect(caught.statusCode).toBe(409);
           });
         }
       }
@@ -107,7 +107,7 @@ describe('payment intent state machine', () => {
       }
       expect(caught).toBeInstanceOf(ApiError);
       expect(caught.code).toBe('CONFLICT');
-      expect(caught.status).toBe(409);
+      expect(caught.statusCode).toBe(409);
     });
 
     it('rejects unknown source status', () => {
@@ -122,7 +122,7 @@ describe('payment intent state machine', () => {
   describe('updatePaymentIntentStatus', () => {
     it('succeeds for a valid transition (PENDING -> PROCESSING)', async () => {
       const prisma = createMockPrisma('PENDING');
-      const result = await updatePaymentIntentStatus(prisma, 'pi_test_1', 'PROCESSING');
+      const result = await updatePaymentIntentStatus(prisma, { id: 'pi_test_1', to: 'PROCESSING' });
       expect(result.status).toBe('PROCESSING');
       expect(prisma.store.status).toBe('PROCESSING');
     });
@@ -130,8 +130,8 @@ describe('payment intent state machine', () => {
     it('throws CONFLICT/409 for COMPLETED -> PROCESSING', async () => {
       const prisma = createMockPrisma('COMPLETED');
       await expect(
-        updatePaymentIntentStatus(prisma, 'pi_test_1', 'PROCESSING'),
-      ).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+        updatePaymentIntentStatus(prisma, { id: 'pi_test_1', to: 'PROCESSING' }),
+      ).rejects.toMatchObject({ code: 'CONFLICT', statusCode: 409 });
       // Status must remain unchanged.
       expect(prisma.store.status).toBe('COMPLETED');
     });
@@ -144,8 +144,8 @@ describe('payment intent state machine', () => {
 
           const prisma = createMockPrisma(from);
           await expect(
-            updatePaymentIntentStatus(prisma, 'pi_test_1', to),
-          ).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+            updatePaymentIntentStatus(prisma, { id: 'pi_test_1', to }),
+          ).rejects.toMatchObject({ code: 'CONFLICT', statusCode: 409 });
           expect(prisma.store.status).toBe(from);
         }
       }
@@ -155,7 +155,7 @@ describe('payment intent state machine', () => {
       for (const from of ALL_STATUSES) {
         for (const to of VALID_TRANSITIONS[from] || []) {
           const prisma = createMockPrisma(from);
-          const result = await updatePaymentIntentStatus(prisma, 'pi_test_1', to);
+          const result = await updatePaymentIntentStatus(prisma, { id: 'pi_test_1', to });
           expect(result.status).toBe(to);
           expect(prisma.store.status).toBe(to);
         }
@@ -165,8 +165,8 @@ describe('payment intent state machine', () => {
     it('throws NOT_FOUND when the intent does not exist', async () => {
       const prisma = createMockPrisma('PENDING');
       await expect(
-        updatePaymentIntentStatus(prisma, 'does_not_exist', 'PROCESSING'),
-      ).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+        updatePaymentIntentStatus(prisma, { id: 'does_not_exist', to: 'PROCESSING' }),
+      ).rejects.toMatchObject({ code: 'NOT_FOUND', statusCode: 404 });
     });
 
     it('rejects a concurrent race so exactly one update wins', async () => {
@@ -176,8 +176,8 @@ describe('payment intent state machine', () => {
       // transition PENDING -> PROCESSING; the other must be rejected
       // because by the time it re-reads state it is no longer PENDING.
       const results = await Promise.allSettled([
-        updatePaymentIntentStatus(prisma, 'pi_test_1', 'PROCESSING'),
-        updatePaymentIntentStatus(prisma, 'pi_test_1', 'PROCESSING'),
+        updatePaymentIntentStatus(prisma, { id: 'pi_test_1', to: 'PROCESSING' }),
+        updatePaymentIntentStatus(prisma, { id: 'pi_test_1', to: 'PROCESSING' }),
       ]);
 
       const fulfilled = results.filter((r) => r.status === 'fulfilled');
@@ -187,7 +187,7 @@ describe('payment intent state machine', () => {
       expect(rejected).toHaveLength(1);
       expect(rejected[0].reason).toBeInstanceOf(ApiError);
       expect(rejected[0].reason.code).toBe('CONFLICT');
-      expect(rejected[0].reason.status).toBe(409);
+      expect(rejected[0].reason.statusCode).toBe(409);
       expect(prisma.store.status).toBe('PROCESSING');
     });
 
@@ -195,8 +195,8 @@ describe('payment intent state machine', () => {
       const prisma = createMockPrisma('PENDING');
 
       const results = await Promise.allSettled([
-        updatePaymentIntentStatus(prisma, 'pi_test_1', 'PROCESSING'),
-        updatePaymentIntentStatus(prisma, 'pi_test_1', 'CANCELLED'),
+        updatePaymentIntentStatus(prisma, { id: 'pi_test_1', to: 'PROCESSING' }),
+        updatePaymentIntentStatus(prisma, { id: 'pi_test_1', to: 'CANCELLED' }),
       ]);
 
       const fulfilled = results.filter((r) => r.status === 'fulfilled');
@@ -205,7 +205,7 @@ describe('payment intent state machine', () => {
       expect(fulfilled).toHaveLength(1);
       expect(rejected).toHaveLength(1);
       expect(rejected[0].reason.code).toBe('CONFLICT');
-      expect(rejected[0].reason.status).toBe(409);
+      expect(rejected[0].reason.statusCode).toBe(409);
     });
   });
 });

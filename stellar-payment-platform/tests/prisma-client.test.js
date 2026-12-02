@@ -50,7 +50,7 @@ function loadWithEnv(env) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    return require('../prismaClient');
+    return require('../prismaClient').resolveDatasourceUrl();
   } finally {
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key];
@@ -63,34 +63,31 @@ describe('prismaClient connection pool configuration', () => {
   const BASE_URL = 'postgresql://user:pass@localhost:5432/db';
 
   it('applies DB_POOL_SIZE and DB_POOL_TIMEOUT to the datasource URL', () => {
-    const mod = loadWithEnv({
+    const url = loadWithEnv({
       DATABASE_URL: BASE_URL,
       DB_POOL_SIZE: '5',
       DB_POOL_TIMEOUT: '15',
     });
-    const url = mod.resolveDatasourceUrl ? mod.resolveDatasourceUrl() : mod.datasourceUrl;
     expect(url).toContain('connection_limit=5');
     expect(url).toContain('pool_timeout=15');
   });
 
   it('falls back to default pool size (10) and timeout (30) when unset', () => {
-    const mod = loadWithEnv({
+    const url = loadWithEnv({
       DATABASE_URL: BASE_URL,
       DB_POOL_SIZE: undefined,
       DB_POOL_TIMEOUT: undefined,
     });
-    const url = mod.resolveDatasourceUrl ? mod.resolveDatasourceUrl() : mod.datasourceUrl;
     expect(url).toContain('connection_limit=10');
     expect(url).toContain('pool_timeout=30');
   });
 
   it('does not duplicate pool parameters already present in DATABASE_URL', () => {
-    const mod = loadWithEnv({
+    const url = loadWithEnv({
       DATABASE_URL: `${BASE_URL}?connection_limit=3&pool_timeout=7`,
       DB_POOL_SIZE: '5',
       DB_POOL_TIMEOUT: '15',
     });
-    const url = mod.resolveDatasourceUrl ? mod.resolveDatasourceUrl() : mod.datasourceUrl;
     expect(url.match(/connection_limit=/g)).toHaveLength(1);
     expect(url.match(/pool_timeout=/g)).toHaveLength(1);
     expect(url).toContain('connection_limit=3');

@@ -100,6 +100,14 @@ describe('deprecation middleware', () => {
     const { res } = run(entry, 'DELETE', '/api/v1/legacy');
     expect(res.headers.Deprecation).toBeDefined();
   });
+
+  it('ignores header deprecations when matching request paths', () => {
+    expect(
+      findDeprecation('GET', '/health', [
+        { kind: 'header', header: 'X-Deprecated', sunsetDate: '2027-01-01' },
+      ]),
+    ).toBeNull();
+  });
 });
 
 describe('pathMatches', () => {
@@ -111,6 +119,9 @@ describe('pathMatches', () => {
   });
   it('supports wildcard', () => {
     expect(pathMatches('/api/v1/x/*', '/api/v1/x/1/2')).toBe(true);
+  });
+  it('safely ignores entries without a string path', () => {
+    expect(pathMatches(undefined, '/health')).toBe(false);
   });
 });
 
@@ -133,7 +144,7 @@ describe('DEPRECATIONS registry', () => {
   });
 
   it('sets the Sunset header to the configured sunsetDate as an RFC 1123 HTTP-date', () => {
-    for (const entry of DEPRECATIONS) {
+    for (const entry of DEPRECATIONS.filter(({ kind }) => kind !== 'header')) {
       const { res } = run(entry, entry.method, entry.path);
       expect(res.headers.Sunset).toBe(new Date(entry.sunsetDate).toUTCString());
       expect(res.headers.Sunset).toMatch(/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/);

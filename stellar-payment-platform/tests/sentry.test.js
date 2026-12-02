@@ -9,6 +9,12 @@ jest.mock('pdfkit', () => jest.fn());
 
 jest.mock('../src/cleanup-cron', () => ({ scheduleCleanupJob: jest.fn() }));
 jest.mock('../src/soft-delete-purge-cron', () => ({ scheduleSoftDeletePurgeJob: jest.fn() }));
+jest.mock('../src/db', () => ({
+  poolGet: jest.fn(),
+  poolRun: jest.fn(),
+  poolAll: jest.fn(),
+  etagCache: (req, res, next) => next(),
+}));
 
 jest.mock('bad-words', () => {
   return jest.fn().mockImplementation(() => ({
@@ -123,7 +129,7 @@ describe('Logger PII sanitisation', () => {
   test('truncates Stellar addresses at debug level', () => {
     process.env.LOG_LEVEL = 'debug';
 
-    const logger = require('../src/logger');
+    const { logger } = require('../src/logger');
     logger.debug(`Processing payment for ${STELLAR_ADDRESS}`);
 
     const output = readWrittenOutput();
@@ -134,7 +140,7 @@ describe('Logger PII sanitisation', () => {
   test('preserves full Stellar addresses at info level', () => {
     process.env.LOG_LEVEL = 'info';
 
-    const logger = require('../src/logger');
+    const { logger } = require('../src/logger');
     logger.info(`Processing payment for ${STELLAR_ADDRESS}`);
 
     const output = readWrittenOutput();

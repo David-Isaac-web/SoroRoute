@@ -12,7 +12,10 @@ jest.mock('bad-words', () => {
 jest.mock('../prismaClient', () => ({ prisma: {}, isPrismaConnectionError: () => false }));
 jest.mock('../src/cleanup-cron', () => ({ scheduleCleanupJob: jest.fn() }));
 jest.mock('../src/soft-delete-purge-cron', () => ({ scheduleSoftDeletePurgeJob: jest.fn() }));
-jest.mock('../src/db-pool-monitor', () => ({ schedulePoolMonitoring: jest.fn(() => ({ stop: jest.fn() })) }));
+jest.mock('../src/db-pool-monitor', () => ({
+  schedulePoolMonitoring: jest.fn(() => ({ stop: jest.fn() })),
+  getPoolHealthMetrics: jest.fn().mockResolvedValue(null),
+}));
 jest.mock('../middleware/correlation', () => ({ correlationId: (req, res, next) => next() }));
 jest.mock('../middleware/idempotency', () => ({ idempotencyMiddleware: () => (req, res, next) => next() }));
 jest.mock('pg', () => ({

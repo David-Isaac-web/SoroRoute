@@ -35,6 +35,7 @@ jest.mock('../prismaClient', () => ({
 global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200 });
 
 process.env.NODE_ENV = 'test';
+process.env.RATE_LIMIT_ANONYMOUS = '1000';
 const { app } = require('../server');
 
 describe('Prometheus Metrics Endpoint', () => {

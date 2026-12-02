@@ -183,7 +183,7 @@ describe('GET /admin/export', () => {
       .set('x-api-key', 'test-admin-key');
 
     expect(res.status).toBe(400);
-    expect(res.body.code).toBe('INVALID_INPUT');
+    expect(res.body.error.code).toBe('INVALID_INPUT');
     expect(mockFindMany).not.toHaveBeenCalled();
   });
 
@@ -193,7 +193,7 @@ describe('GET /admin/export', () => {
       .set('x-api-key', 'test-admin-key');
 
     expect(res.status).toBe(400);
-    expect(res.body.code).toBe('INVALID_INPUT');
+    expect(res.body.error.code).toBe('INVALID_INPUT');
     expect(mockFindMany).not.toHaveBeenCalled();
   });
 
@@ -203,7 +203,7 @@ describe('GET /admin/export', () => {
       .set('x-api-key', 'test-admin-key');
 
     expect(res.status).toBe(400);
-    expect(res.body.code).toBe('INVALID_INPUT');
+    expect(res.body.error.code).toBe('INVALID_INPUT');
     expect(mockFindMany).not.toHaveBeenCalled();
   });
 

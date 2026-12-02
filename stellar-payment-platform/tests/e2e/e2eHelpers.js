@@ -10,12 +10,59 @@ function e2ePrefix() {
 }
 
 // Delete every record in `store` whose username starts with `prefix`.
-function purgeTestRecords(store, prefix) {
-  for (const [key, row] of store.entries()) {
-    if (row && typeof row.username === 'string' && row.username.startsWith(prefix)) {
-      store.delete(key);
+async function apiRequest(baseUrl, { method = 'GET', path = '/', query, body, headers = {} } = {}) {
+  const url = new URL(path, baseUrl);
+  for (const [key, value] of Object.entries(query || {})) {
+    if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+  }
+
+  const requestHeaders = { ...headers };
+  const options = { method, headers: requestHeaders };
+  if (body !== undefined) {
+    if (!Object.keys(requestHeaders).some((key) => key.toLowerCase() === 'content-type')) {
+      requestHeaders['content-type'] = 'application/json';
     }
+    options.body = JSON.stringify(body);
+  }
+
+  const response = await fetch(url, options);
+  const text = await response.text();
+  let parsedBody = text;
+  try {
+    parsedBody = text ? JSON.parse(text) : null;
+  } catch {
+    // Preserve non-JSON responses as text for diagnostics.
+  }
+  return { status: response.status, headers: response.headers, body: parsedBody, text };
+}
+
+async function waitFor(predicate, { timeoutMs = 30000, intervalMs = 250 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const value = await predicate();
+    if (value) return value;
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  throw new Error(`Condition was not met within ${timeoutMs} ms`);
+}
+
+async function purgeTestRecords(prefix, paymentIntentId) {
+  if (!process.env.E2E_DB_URL) return;
+
+  const { PrismaClient } = require('@prisma/client');
+  const prisma = new PrismaClient({
+    datasources: { db: { url: process.env.E2E_DB_URL } },
+  });
+  try {
+    if (paymentIntentId) {
+      await prisma.paymentIntent.deleteMany({ where: { id: paymentIntentId } });
+    }
+    await prisma.user.deleteMany({
+      where: { username: { startsWith: prefix } },
+    });
+  } finally {
+    await prisma.$disconnect();
   }
 }
 
-module.exports = { e2ePrefix, purgeTestRecords };
+module.exports = { e2ePrefix, apiRequest, waitFor, purgeTestRecords };

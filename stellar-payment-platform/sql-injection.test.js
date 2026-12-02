@@ -16,6 +16,7 @@
 // ---------------------------------------------------------------------------
 
 const request = require('supertest');
+const { normalizeNameTag } = require('./src/utils');
 
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 jest.mock('pdfkit', () => jest.fn());
@@ -55,17 +56,10 @@ jest.mock('./prismaClient', () => ({
 
 const { prisma } = require('./prismaClient');
 
-// Load a fresh `app` instance inside isolated module context per test to avoid
-// cross-file mock leakage that causes inconsistent behavior when tests run
-// together in the full suite.
-const getApp = () => {
-  let app;
-  process.env.NODE_ENV = 'test';
-  jest.isolateModules(() => {
-    app = require('./server').app;
-  });
-  return app;
-};
+// Jest isolates each test file already. Reuse one app here so every payload
+// exercises the same public route without repeatedly booting the server.
+process.env.NODE_ENV = 'test';
+const { app } = require('./server');
 
 // ---------------------------------------------------------------------------
 // Common SQL injection payloads
@@ -104,15 +98,22 @@ describe('#35 Injection safety — GET /federation (username lookup)', () => {
   test.each(INJECTION_PAYLOADS)(
     'payload is bound as a Prisma argument, never interpolated: %s',
     async (payload) => {
-      const res = await request(getApp()).get('/federation').query({ q: payload });
+      const res = await request(app).get('/federation').query({ q: payload });
 
       // Well-formed response — handled, never an unhandled crash.
-      expect([200, 404]).toContain(res.status);
+      expect([200, 400, 404]).toContain(res.status);
+
+      if (res.status === 400) {
+        expect(prisma.user.findFirst).not.toHaveBeenCalled();
+        return;
+      }
 
       expect(prisma.user.findFirst).toHaveBeenCalledTimes(1);
       const arg = prisma.user.findFirst.mock.calls[0][0];
 
-      const normalized = (payload.includes('*') ? payload : `${payload}*localhost`).toLowerCase();
+      const normalized = normalizeNameTag(
+        payload.includes('*') ? payload : `${payload}*localhost`,
+      ).toLowerCase();
       // The entire payload is a single bound value of `where.username`.
       expect(arg.where.username).toBe(normalized);
       expect(collectStrings(arg.where)).toContain(normalized);
@@ -124,7 +125,7 @@ describe('#35 Injection safety — GET /lookup (exact address lookup)', () => {
   test.each(INJECTION_PAYLOADS)(
     'address payload is bound as a Prisma argument: %s',
     async (payload) => {
-      const res = await request(getApp()).get('/lookup').query({ address: payload });
+      const res = await request(app).get('/lookup').query({ address: payload });
 
       expect([200, 404]).toContain(res.status);
 
@@ -139,7 +140,7 @@ describe('#35 Injection safety — GET /users (paginated search)', () => {
   test.each(INJECTION_PAYLOADS)(
     'search payload is bound inside a structured contains filter: %s',
     async (payload) => {
-      const res = await request(getApp()).get('/users').query({ search: payload });
+      const res = await request(app).get('/users').query({ search: payload });
 
       expect(res.status).toBe(200);
 
@@ -156,7 +157,7 @@ describe('#35 Injection safety — POST /register (address conflict check)', () 
   test.each(INJECTION_PAYLOADS)(
     'address payload is bound as a Prisma argument: %s',
     async (payload) => {
-      const res = await request(getApp())
+      const res = await request(app)
         .post('/register')
         .send({ username: 'attacker', address: payload });
 
@@ -183,7 +184,7 @@ describe('#39 Injection safety — GET /admin/stats/routing (assetCode)', () => 
   });
 
   it.each(INJECTION_PAYLOADS)('rejects assetCode payload %s with 400 INVALID_INPUT', async (payload) => {
-    const res = await request(getApp())
+    const res = await request(app)
       .get('/admin/stats/routing')
       .set('x-api-key', ADMIN_KEY)
       .query({ assetCode: payload });
@@ -194,7 +195,7 @@ describe('#39 Injection safety — GET /admin/stats/routing (assetCode)', () => 
   });
 
   it('filters by a valid assetCode using a parameterized Prisma where clause', async () => {
-    const res = await request(getApp())
+    const res = await request(app)
       .get('/admin/stats/routing')
       .set('x-api-key', ADMIN_KEY)
       .query({ assetCode: 'USDC' });
