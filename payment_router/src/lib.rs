@@ -1,4 +1,7 @@
 #![no_std]
+#[cfg(test)]
+extern crate std;
+
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, log, symbol_short, token, Address, BytesN,
     Env, Symbol, Vec,
@@ -984,9 +987,7 @@ impl PaymentRouter {
         let admin = Self::require_admin(&env)?;
         admin.require_auth();
 
-        env.storage()
-            .instance()
-            .set(&DataKey::MinAmount, &amount);
+        env.storage().instance().set(&DataKey::MinAmount, &amount);
         env.storage().instance().extend_ttl(
             Self::INSTANCE_LIFETIME_THRESHOLD,
             Self::INSTANCE_BUMP_AMOUNT,
@@ -1258,31 +1259,17 @@ impl PaymentRouter {
         Ok(())
     }
 
-    /// Routes a payment from a sender to a recipient, deducting a platform fee.
+    /// Routes `amount` tokens from `sender` to `recipient` and collects the
+    /// configured platform fee. The sender must authorize the call.
     ///
-    /// # Parameters
-    /// - `sender`: Address the funds are debited from; must authorize the call.
-    /// - `recipient`: Address to receive the funds (minus the platform fee).
-    /// - `token_address`: Contract ID of the token being transferred.
-    /// - `amount`: Amount to route, in the token's smallest unit (stroops for
-    ///   XLM). Must be at least 1 and within the configured min/max and
-    ///   daily-limit bounds.
+    /// The amount is expressed in the token's smallest unit and must satisfy
+    /// the configured minimum, maximum, and daily spending limit. Transfers
+    /// are rejected when the contract is paused or frozen, the recipient is
+    /// blacklisted, the sender and recipient are equal, or the sender lacks
+    /// funds. Invalid non-positive amounts are rejected before other checks.
     ///
-    /// # Returns
-    /// `Ok(())` on success. Returns `Err(Error::InvalidAmount)` if `amount`
-    /// is zero or negative (checked first, before any other validation),
-    /// `Err(Error::Paused)` if routing is
-    /// paused, `Err(Error::NotInitialized)` if the contract has no admin
-    /// set, `Err(Error::InvalidRecipient)` if `sender == recipient`,
-    /// `Err(Error::Blacklisted)` if `recipient` is blacklisted,
-    /// `Err(Error::LimitExceeded)` if `amount` is outside the configured
-    /// bounds or exceeds the sender's remaining daily limit, or
-    /// `Err(Error::InsufficientBalance)` if `sender`'s token balance is
-    /// below `amount`.
-    ///
-    /// # Panics
-    /// Panics if `sender` does not authorize the call, or if the underlying
-    /// token transfer to `platform_treasury` fails.
+    /// Returns `Ok(())` on success or a typed `Error` for a rejected payment.
+    /// Panics if authorization fails or a token transfer fails.
     pub fn route_payment(
         env: Env,
         sender: Address,
@@ -1544,6 +1531,76 @@ mod test {
         Address, Env, Symbol, TryIntoVal,
     };
 
+    #[contracttype]
+    #[derive(Clone)]
+    enum FailingTokenKey {
+        Balance(Address),
+        BlockedRecipient,
+    }
+
+    #[contracterror]
+    #[derive(Copy, Clone, Debug, Eq, PartialEq)]
+    enum FailingTokenError {
+        RecipientRejected = 1,
+        InsufficientBalance = 2,
+    }
+
+    #[contract]
+    struct RecipientRejectingToken;
+
+    #[contractimpl]
+    impl RecipientRejectingToken {
+        pub fn initialize(env: Env, blocked_recipient: Address) {
+            env.storage()
+                .instance()
+                .set(&FailingTokenKey::BlockedRecipient, &blocked_recipient);
+        }
+
+        pub fn balance(env: Env, address: Address) -> i128 {
+            env.storage()
+                .persistent()
+                .get(&FailingTokenKey::Balance(address))
+                .unwrap_or(0)
+        }
+
+        pub fn mint(env: Env, address: Address, amount: i128) {
+            let key = FailingTokenKey::Balance(address);
+            let balance: i128 = env.storage().persistent().get(&key).unwrap_or(0);
+            env.storage().persistent().set(&key, &(balance + amount));
+        }
+
+        pub fn transfer(
+            env: Env,
+            from: Address,
+            to: Address,
+            amount: i128,
+        ) -> Result<(), FailingTokenError> {
+            let blocked: Address = env
+                .storage()
+                .instance()
+                .get(&FailingTokenKey::BlockedRecipient)
+                .unwrap();
+            if to == blocked {
+                return Err(FailingTokenError::RecipientRejected);
+            }
+
+            let from_key = FailingTokenKey::Balance(from);
+            let from_balance: i128 = env.storage().persistent().get(&from_key).unwrap_or(0);
+            if from_balance < amount {
+                return Err(FailingTokenError::InsufficientBalance);
+            }
+            let to_key = FailingTokenKey::Balance(to);
+            let to_balance: i128 = env.storage().persistent().get(&to_key).unwrap_or(0);
+            env.storage()
+                .persistent()
+                .set(&from_key, &(from_balance - amount));
+            env.storage()
+                .persistent()
+                .set(&to_key, &(to_balance + amount));
+            Ok(())
+        }
+    }
+
     /// Returns (env, client, contract_id).
     fn setup_env() -> (Env, PaymentRouterClient<'static>, Address) {
         let env = Env::default();
@@ -1636,7 +1693,9 @@ mod test {
         let (token_addr, token_client, sac) = setup_token(&env);
         sac.mint(&sender, &10_000);
 
-        assert!(client.try_route_payment(&sender, &recipient, &token_addr, &1).is_ok());
+        assert!(client
+            .try_route_payment(&sender, &recipient, &token_addr, &1)
+            .is_ok());
         assert_eq!(token_client.balance(&sender), 9_999);
     }
 
@@ -2746,18 +2805,22 @@ mod test {
         let sender = Address::generate(&env);
         let recipient = Address::generate(&env);
 
-        let (token_address, token_client, stellar_asset_client) = setup_token(&env);
+        let token_address = env.register_contract(None, RecipientRejectingToken);
+        let rejecting_token = RecipientRejectingTokenClient::new(&env, &token_address);
+        rejecting_token.initialize(&recipient);
+        let token_client = token::Client::new(&env, &token_address);
 
         // Fund the sender.
         let initial_balance = 10_000i128;
-        stellar_asset_client.mint(&sender, &initial_balance);
+        rejecting_token.mint(&sender, &initial_balance);
 
         // Initialize with 1 % fee (100 bps), cap 50, and a large per-day limit.
         client.initialize(&admin, &treasury, &100, &50, &PaymentRouter::MAX_AMOUNT);
         client.add_supported_token(&token_address);
 
-        // Deauthorize the recipient's trustline so any transfer to them fails.
-        stellar_asset_client.set_authorized(&recipient, &false);
+        // The test token rejects this recipient so the optional payment path
+        // exercises the contract's refund ledger without requiring a revocable
+        // Stellar asset account fixture.
 
         // route_payment must succeed (not abort).
         let amount = 2_000i128;
@@ -2774,13 +2837,16 @@ mod test {
         assert_eq!(token_client.balance(&contract_id), remainder);
 
         // Sender's refund ledger must reflect the full remainder.
-        assert_eq!(client.get_refund_balance(&sender, &token_address), remainder);
+        assert_eq!(
+            client.get_refund_balance(&sender, &token_address),
+            remainder
+        );
 
         // A "refunded" event must have been published.
         let events = env.events().all();
         let refunded_found = events.iter().any(|evt| {
             let (_cid, topics, _data) = evt;
-            if topics.len() < 1 {
+            if topics.is_empty() {
                 return false;
             }
             let t0: soroban_sdk::Symbol = match topics.get(0).unwrap().try_into_val(&env) {
@@ -2789,7 +2855,10 @@ mod test {
             };
             t0 == symbol_short!("refunded")
         });
-        assert!(refunded_found, "route_payment should publish a \"refunded\" event on trustline failure");
+        assert!(
+            refunded_found,
+            "route_payment should publish a \"refunded\" event on trustline failure"
+        );
     }
 
     #[test]
@@ -2981,8 +3050,12 @@ mod test {
         let version_str = std::str::from_utf8(&bytes).expect("version should be valid UTF-8");
 
         // Must have exactly two dots (MAJOR.MINOR.PATCH).
-        let parts: Vec<&str> = version_str.split('.').collect();
-        assert_eq!(parts.len(), 3, "version must have three components, got: {version_str}");
+        let parts: std::vec::Vec<&str> = version_str.split('.').collect();
+        assert_eq!(
+            parts.len(),
+            3,
+            "version must have three components, got: {version_str}"
+        );
 
         // Each part must be a non-negative integer.
         for part in &parts {
