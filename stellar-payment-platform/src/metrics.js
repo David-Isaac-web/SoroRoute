@@ -110,6 +110,17 @@ const redisConnectionsActive = new client.Gauge({
  */
 function metricsMiddleware(req, res, next) {
   const start = Date.now();
+  const originalEnd = res.end;
+  res.end = function captureRouteBeforeFinish(...args) {
+    const currentPattern = Array.isArray(req.route?.path)
+      ? req.route.path[0]
+      : req.route?.path;
+    if (typeof currentPattern === 'string' && currentPattern) {
+      req.metricsRoutePattern = currentPattern;
+      req.metricsRouteBaseUrl = req.baseUrl || '';
+    }
+    return originalEnd.apply(this, args);
+  };
 
   res.on('finish', () => {
     const duration = (Date.now() - start) / 1000;
@@ -118,9 +129,31 @@ function metricsMiddleware(req, res, next) {
     // values never become label values, include the router mount prefix
     // (e.g. "/api/v1"), and collapse unmatched/404 paths to "unknown" so label
     // cardinality stays bounded even under arbitrary-path probing.
-    const route = req.route?.path
-      ? `${req.baseUrl || ''}${req.route.path}`
-      : 'unknown';
+    const routePattern = req.metricsRoutePattern || (Array.isArray(req.route?.path)
+      ? req.route.path[0]
+      : req.route?.path);
+    const routeBaseUrl = req.metricsRouteBaseUrl ?? req.baseUrl ?? '';
+    let route = 'unknown';
+    if (typeof routePattern === 'string' && routePattern && routePattern !== '*') {
+      if (routeBaseUrl) {
+        route = `${routeBaseUrl}${routePattern}` || '/';
+      } else {
+        const requestPath = String(req.originalUrl || req.url || '').split('?')[0];
+        const requestSegments = requestPath.split('/').filter(Boolean);
+        const routeSegments = routePattern.split('/').filter(Boolean);
+        if (routeSegments.length <= requestSegments.length) {
+        // Express restores baseUrl while the router unwinds, before response
+        // finish listeners run. Reconstruct the mount prefix from the original
+        // URL and route pattern so route labels remain canonical and private
+        // parameter values are never exposed.
+          const prefixSegments = requestSegments.slice(
+            0,
+            requestSegments.length - routeSegments.length,
+          );
+          route = `/${[...prefixSegments, ...routeSegments].join('/')}` || '/';
+        }
+      }
+    }
     const labels = {
       method: req.method,
       route,

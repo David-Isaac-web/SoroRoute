@@ -76,7 +76,7 @@ const getLocalUserByAddress = async (address) =>
 
 const getLocalUserByUsername = async (username) =>
   poolGet(
-    "SELECT username, address FROM username_registry WHERE username = $1 LIMIT 1",
+    "SELECT username, address FROM username_registry WHERE username = $1 AND deleted_at IS NULL LIMIT 1",
     [username],
   );
 
@@ -86,7 +86,7 @@ const listLocalUsers = async (search, page, limit) => {
   const rows = await poolAll(
     `SELECT username, address, created_at
      FROM username_registry
-     WHERE username ILIKE $1 OR address ILIKE $1
+     WHERE deleted_at IS NULL AND (username ILIKE $1 OR address ILIKE $1)
      ORDER BY created_at DESC
      LIMIT $2 OFFSET $3`,
     [searchPattern, limit, skip],
@@ -95,7 +95,7 @@ const listLocalUsers = async (search, page, limit) => {
   const countRow = await poolGet(
     `SELECT COUNT(*) AS "totalCount"
      FROM username_registry
-     WHERE username ILIKE $1 OR address ILIKE $1`,
+     WHERE deleted_at IS NULL AND (username ILIKE $1 OR address ILIKE $1)`,
     [searchPattern],
   );
 
@@ -184,15 +184,6 @@ router.post(
       "GCO2IP3VKXUNOHURKEHCDFWNOSECYIMA5QLGNTKVVHESURVDMBWGIGLO",
       "GBV4ZDEPNQ2FKSPKGJP2YKDAIZWQ2XKRQD4V4ACH3TCTXTGLWEBDU3OS",
     ];
-
-    if (BLOCKED_EXCHANGES.includes(address) && !memo) {
-      return next(
-        new ApiError(
-          "INVALID_INPUT",
-          "Cannot map federation addresses directly to custodial exchange master wallets.",
-        ),
-      );
-    }
 
     const usernameLocalPart = username.includes("*")
       ? username.split("*")[0]
@@ -284,12 +275,21 @@ router.post(
         req,
       });
 
+      const federationDomain =
+        process.env.STELLAR_TAG_DOMAIN ||
+        req.get("host") ||
+        process.env.DOMAIN ||
+        "localhost";
+      const federationLocalPart = normalizedUsername.split("*", 1)[0];
+      const federationAddress = `${federationLocalPart}*${federationDomain}`;
+      res.location(`/federation?q=${encodeURIComponent(federationAddress)}`);
+
       return res.status(201).json({
         ok: true,
         username: normalizedUsername,
         address,
         is_primary: isPrimary,
-        federation_address: `${normalizedUsername}*${process.env.DOMAIN || "localhost"}`,
+        federation_address: federationAddress,
         ...(verificationResult && {
           verification: {
             accountId: verificationResult.accountId,
@@ -304,6 +304,7 @@ router.post(
     } catch (error) {
       if (
         error.code === "SQLITE_CONSTRAINT" ||
+        error.code === "23505" ||
         error.code === "P2002" ||
         (error.message && error.message.includes("UNIQUE"))
       ) {
@@ -533,7 +534,7 @@ router.get(
     if (!signature || !signerAddress) {
       return next(
         new ApiError(
-          "UNAUTHORIZED",
+          "UNAUTHENTICATED",
           "Missing signature or signer address for ownership verification.",
         ),
       );
@@ -546,7 +547,7 @@ router.get(
       logger.error("Failed to fetch account signers:", error.message);
       return next(
         new ApiError(
-          "UNAUTHORIZED",
+          "UNAUTHENTICATED",
           "Unable to verify ownership: account signers unavailable.",
         ),
       );
@@ -559,7 +560,7 @@ router.get(
     if (!signerKeys.includes(signerAddress)) {
       return next(
         new ApiError(
-          "UNAUTHORIZED",
+          "UNAUTHENTICATED",
           "Signer is not authorized for this account.",
         ),
       );
@@ -578,7 +579,7 @@ router.get(
     if (!verification.success) {
       return next(
         new ApiError(
-          "UNAUTHORIZED",
+          "UNAUTHENTICATED",
           verification.errorMessage || "Signature verification failed.",
         ),
       );

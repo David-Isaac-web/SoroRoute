@@ -143,7 +143,7 @@ router.post('/admin/block', adminAuth, asyncHandler(async (req, res, next) => {
     adminAuth,
     validateSchema({ query: adminRoutingStatsQuerySchema }),
     asyncHandler(async (req, res) => {
-      const { startDate, endDate, groupBy, interval, assetCode } = req.query;
+      const { startDate, endDate, groupBy, interval, assetCode, weekStart } = req.query;
       const { prisma } = getPrisma();
 
       const resolvedGroupBy = interval || groupBy || 'day';
@@ -153,6 +153,7 @@ router.post('/admin/block', adminAuth, asyncHandler(async (req, res, next) => {
         endDate,
         groupBy: resolvedGroupBy,
         assetCode,
+        weekStart,
       });
 
       const stats = await getCachedStats(
@@ -164,6 +165,7 @@ router.post('/admin/block', adminAuth, asyncHandler(async (req, res, next) => {
             endDate,
             groupBy: resolvedGroupBy,
             assetCode,
+            weekStart,
           }),
         { key: cacheKey },
       );

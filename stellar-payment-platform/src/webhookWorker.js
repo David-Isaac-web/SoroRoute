@@ -445,7 +445,11 @@ const applyWebhookPaymentIntentStatus = async ({
     throw new Error(`Unknown payment intent status: ${nextStatus}`);
   }
 
-  return updatePaymentIntentStatus(prisma, paymentIntentId, nextStatus, data);
+  return updatePaymentIntentStatus(prisma, {
+    id: paymentIntentId,
+    to: nextStatus,
+    data,
+  });
 };
 
 const recordWebhookEventAttempt = async (prisma, webhook, payload) => {
@@ -823,7 +827,7 @@ const moveToDLQ = async (prisma, poolRunFn, webhook, lastError = null) => {
           eventId: payload.event_id,
           username: webhook.username,
           url: webhook.url,
-          lastError,
+          lastError: formattedLastError,
           movedAt: now.toISOString(),
         }),
       });

@@ -1,7 +1,7 @@
 'use strict';
 
 const { z } = require('zod');
-const { sanitized } = require('./common');
+const { sanitized, clampedInt } = require('./common');
 
 /** GET /transactions/export query. */
 const exportQuerySchema = z
@@ -75,6 +75,7 @@ const adminRoutingStatsQuerySchema = z
       .optional(),
     groupBy: z.enum(['day', 'week', 'month']).optional().default('day'),
     interval: z.enum(['day', 'week', 'month']).optional(),
+    weekStart: z.enum(['monday', 'sunday']).optional().default('monday'),
     assetCode: z
       .string()
       .trim()
@@ -91,6 +92,13 @@ const adminRoutingStatsQuerySchema = z
     },
     { error: 'startDate must be on or before endDate', path: ['startDate'] },
   );
+
+/** GET /admin/audit-logs query. */
+const adminAuditLogsQuerySchema = z
+  .object({
+    limit: clampedInt(50, 1, 100),
+  })
+  .loose();
 /** POST /auth/api-keys - generate a new API key */
 const createApiKeyBodySchema = z
   .object({
@@ -159,4 +167,13 @@ const rotateApiKeyBodySchema = z
   })
   .loose();
 
-module.exports = { exportQuerySchema, adminBlockBodySchema, adminExportQuerySchema, adminRoutingStatsQuerySchema, createApiKeyBodySchema, revokeApiKeyBodySchema, rotateApiKeyBodySchema };
+module.exports = {
+  exportQuerySchema,
+  adminBlockBodySchema,
+  adminExportQuerySchema,
+  adminRoutingStatsQuerySchema,
+  adminAuditLogsQuerySchema,
+  createApiKeyBodySchema,
+  revokeApiKeyBodySchema,
+  rotateApiKeyBodySchema,
+};

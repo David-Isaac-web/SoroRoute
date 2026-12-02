@@ -348,4 +348,5 @@ module.exports = {
   sanitized,
   ...require('./userSchemas'),
   ...require('./adminSchemas'),
+  ...require('./webhookSchemas'),
 };

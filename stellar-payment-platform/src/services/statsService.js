@@ -16,7 +16,7 @@
  *   - 'week':  YYYY-MM-DD (Monday representing start of week in UTC)
  *   - 'month': YYYY-MM
  */
-const getBucketKey = (date, interval) => {
+const getBucketKey = (date, interval, weekStart = 'monday') => {
   const d = new Date(date);
   const year = d.getUTCFullYear();
   const month = String(d.getUTCMonth() + 1).padStart(2, '0');
@@ -27,14 +27,14 @@ const getBucketKey = (date, interval) => {
   }
 
   if (interval === 'week') {
-    // Start of week (Monday) in UTC
+    // Start of week (Monday by default, or Sunday when requested) in UTC.
     const dayOfWeek = d.getUTCDay(); // 0 is Sunday, 1 is Monday, ..., 6 is Saturday
-    const diff = (dayOfWeek === 0 ? -6 : 1) - dayOfWeek;
-    const monday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + diff));
-    const mYear = monday.getUTCFullYear();
-    const mMonth = String(monday.getUTCMonth() + 1).padStart(2, '0');
-    const mDay = String(monday.getUTCDate()).padStart(2, '0');
-    return `${mYear}-${mMonth}-${mDay}`;
+    const daysBack = weekStart === 'sunday' ? dayOfWeek : (dayOfWeek === 0 ? 6 : dayOfWeek - 1);
+    const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - daysBack));
+    const startYear = start.getUTCFullYear();
+    const startMonth = String(start.getUTCMonth() + 1).padStart(2, '0');
+    const startDay = String(start.getUTCDate()).padStart(2, '0');
+    return `${startYear}-${startMonth}-${startDay}`;
   }
 
   // Default: 'day' -> YYYY-MM-DD
@@ -87,15 +87,15 @@ const buildDateFilter = (startDate, endDate) => {
  * @param {'start'|'end'} side
  * @returns {string} Adjusted YYYY-MM-DD
  */
-const snapToWeekBoundary = (dateStr, side) => {
+const snapToWeekBoundary = (dateStr, side, weekStart = 'monday') => {
   const d = new Date(dateStr);
   d.setUTCHours(0, 0, 0, 0);
   const dow = d.getUTCDay(); // 0 = Sun, 1 = Mon, …, 6 = Sat
   if (side === 'start') {
-    const daysBack = dow === 0 ? 6 : dow - 1;
+    const daysBack = weekStart === 'sunday' ? dow : (dow === 0 ? 6 : dow - 1);
     if (daysBack > 0) d.setUTCDate(d.getUTCDate() - daysBack);
   } else {
-    const daysForward = dow === 0 ? 0 : 7 - dow;
+    const daysForward = weekStart === 'sunday' ? 6 - dow : (dow === 0 ? 0 : 7 - dow);
     if (daysForward > 0) d.setUTCDate(d.getUTCDate() + daysForward);
   }
   return d.toISOString().slice(0, 10);
@@ -108,16 +108,18 @@ const getRoutingStats = async ({
   groupBy,
   interval,
   assetCode,
+  weekStart,
 }) => {
   const selectedInterval = interval || groupBy || 'day';
+  const selectedWeekStart = weekStart || 'monday';
 
   // Snap date range to ISO week boundaries so weekly buckets near month
   // boundaries contain the full week's data rather than a partial slice.
   let effectiveStartDate = startDate;
   let effectiveEndDate = endDate;
   if (selectedInterval === 'week') {
-    if (effectiveStartDate) effectiveStartDate = snapToWeekBoundary(effectiveStartDate, 'start');
-    if (effectiveEndDate) effectiveEndDate = snapToWeekBoundary(effectiveEndDate, 'end');
+    if (effectiveStartDate) effectiveStartDate = snapToWeekBoundary(effectiveStartDate, 'start', selectedWeekStart);
+    if (effectiveEndDate) effectiveEndDate = snapToWeekBoundary(effectiveEndDate, 'end', selectedWeekStart);
   }
 
   const where = {
@@ -180,7 +182,7 @@ const getRoutingStats = async ({
     totalFees += fee;
     totalCount += 1;
 
-    const bucketKey = getBucketKey(record.createdAt, selectedInterval);
+    const bucketKey = getBucketKey(record.createdAt, selectedInterval, selectedWeekStart);
     if (!buckets.has(bucketKey)) {
       buckets.set(bucketKey, {
         period: bucketKey,

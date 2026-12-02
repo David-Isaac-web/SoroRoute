@@ -57,7 +57,7 @@ async function runSoftDeletePurge(prisma) {
 
   const [, result] = await prisma.$transaction([
     prisma.activityLog.deleteMany({
-      where: { username: { in: usernames } },
+      where: { userId: { in: usernames } },
     }),
     prisma.user.deleteMany({
       where: {

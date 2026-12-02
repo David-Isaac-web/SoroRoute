@@ -8,6 +8,24 @@ const { asyncHandler } = require('../../middleware/asyncHandler');
 const { requireAuth } = require('../../utils/jwt');
 const { truncateKey } = require('../../utils');
 
+// Keep this comparison pure so the timing-safety contract can be tested
+// directly without sending API-key credentials through JWT-only management
+// routes.
+const safeCompareHash = (incomingHash, storedHash) => {
+  if (typeof incomingHash !== 'string' || typeof storedHash !== 'string') {
+    return false;
+  }
+  if (!/^[0-9a-f]{64}$/i.test(incomingHash) || !/^[0-9a-f]{64}$/i.test(storedHash)) {
+    return false;
+  }
+  const incoming = Buffer.from(incomingHash, 'hex');
+  const stored = Buffer.from(storedHash, 'hex');
+  if (incoming.length !== stored.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(incoming, stored);
+};
+
 module.exports = (redisClient) => {
   const router = express.Router();
   const { logger } = require('../../logger');
@@ -22,18 +40,6 @@ module.exports = (redisClient) => {
   // (never `===` or string equality) to avoid timing attacks that could
   // recover the hash character by character. Returns false on length mismatch
   // instead of throwing.
-  const safeCompareHash = (incomingHash, storedHash) => {
-    if (typeof incomingHash !== 'string' || typeof storedHash !== 'string') {
-      return false;
-    }
-    const incoming = Buffer.from(incomingHash, 'hex');
-    const stored = Buffer.from(storedHash, 'hex');
-    if (incoming.length !== stored.length) {
-      return false;
-    }
-    return crypto.timingSafeEqual(incoming, stored);
-  };
-
   // Middleware: require a valid API key in the request
   const requireApiKey = asyncHandler(async (req, res, next) => {
     const authHeader = req.headers.authorization;
@@ -316,3 +322,5 @@ router.post('/:id/rotate', requireAuth, requireJson, validateSchema({ body: rota
 
   return router;
 };
+
+module.exports.safeCompareHash = safeCompareHash;

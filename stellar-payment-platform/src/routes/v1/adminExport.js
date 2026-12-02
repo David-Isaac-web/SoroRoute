@@ -3,6 +3,7 @@
 const { once } = require('events');
 const { asyncHandler } = require('../../middleware/asyncHandler');
 const { adminExportQuerySchema } = require('../../schemas');
+const { errorBody } = require('../../errors');
 const { logger } = require('../../logger');
 
 const PAGE_SIZE = 500;
@@ -50,7 +51,9 @@ const csvRow = (record) => Object.values(record).map((value) => {
 module.exports = (router, adminAuth, getPrisma) => {
   router.get('/admin/export', adminAuth, asyncHandler(async (req, res) => {
     const parsed = adminExportQuerySchema.shape.limit.safeParse(req.query.limit);
-    if (!parsed.success) return res.status(400).json({ error: 'limit must be a positive integer' });
+    if (!parsed.success) {
+      return res.status(400).json(errorBody('INVALID_INPUT', 'limit must be a positive integer'));
+    }
 
     let rowLimit;
     try {
@@ -65,9 +68,23 @@ module.exports = (router, adminAuth, getPrisma) => {
     if (startDate || endDate) {
       const gte = startDate ? new Date(startDate) : undefined;
       const lte = endDate ? new Date(endDate) : undefined;
-      if (gte && isNaN(gte.getTime())) return res.status(400).json({ error: 'Invalid startDate' });
-      if (lte && isNaN(lte.getTime())) return res.status(400).json({ error: 'Invalid endDate' });
-      if (gte && lte && gte > lte) return res.status(400).json({ error: 'startDate must not be after endDate' });
+      const earliest = new Date('1970-01-01T00:00:00.000Z');
+      const latest = new Date('2100-01-01T00:00:00.000Z');
+      if (gte && isNaN(gte.getTime())) {
+        return res.status(400).json(errorBody('INVALID_INPUT', 'Invalid startDate'));
+      }
+      if (lte && isNaN(lte.getTime())) {
+        return res.status(400).json(errorBody('INVALID_INPUT', 'Invalid endDate'));
+      }
+      if (gte && (gte < earliest || gte > latest)) {
+        return res.status(400).json(errorBody('INVALID_INPUT', 'startDate must be between 1970-01-01 and 2100-01-01'));
+      }
+      if (lte && (lte < earliest || lte > latest)) {
+        return res.status(400).json(errorBody('INVALID_INPUT', 'endDate must be between 1970-01-01 and 2100-01-01'));
+      }
+      if (gte && lte && gte > lte) {
+        return res.status(400).json(errorBody('INVALID_INPUT', 'startDate must not be after endDate'));
+      }
       dateFilter = {};
       if (gte) dateFilter.gte = gte;
       if (lte) dateFilter.lte = lte;

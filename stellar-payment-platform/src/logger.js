@@ -41,14 +41,16 @@ const SANITISE_PII = LOG_LEVEL === 'debug';
 
 const logger = pino({
   level: IS_TEST ? 'silent' : LOG_LEVEL,
-  hooks: SANITISE_PII
-    ? {
-        logMethod(args, method) {
+  // Pino v10 reads hooks.logMethod while initializing levels, so keep an
+  // object here even when sanitization is disabled.
+  hooks: {
+    logMethod: SANITISE_PII
+      ? function logMethod(args, method) {
           const sanitised = args.map((arg) => sanitiseStellarAddresses(arg));
           return method.apply(this, sanitised);
-        },
-      }
-    : undefined,
+        }
+      : undefined,
+  },
   // Attach service name and version to every log record so records from
   // multiple services can be filtered in aggregated logging platforms
   // (Grafana Loki, Datadog, etc.) without ambiguity.

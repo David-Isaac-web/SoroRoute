@@ -10,6 +10,8 @@ const { idempotencyMiddleware } = require('../../../middleware/idempotency');
 const { authenticateUsernameOwner } = require('../../services/ownershipService');
 const { ACTIVITY_ACTIONS, recordActivity } = require('../../services/activityService');
 const { encryptSecret } = require('../../utils/webhookSecret');
+const { webhookBodySchema } = require('../../schemas');
+const { validateSchema } = require('../../middleware/validateSchema');
 
 module.exports = (redisClient) => {
   const router = express.Router();
@@ -35,7 +37,7 @@ const isValidWebhookUrl = (url) => {
   if (typeof url !== 'string' || url.length > 2048) return false;
   try {
     const u = new URL(url);
-    return u.protocol === 'http:' || u.protocol === 'https:';
+    return u.protocol === 'https:';
   } catch {
     return false;
   }
@@ -183,7 +185,7 @@ router.post('/webhooks/verify-test', asyncHandler(async (req, res, next) => {
  *       200:
  *         description: Success
  */
-router.post('/webhooks', asyncHandler(async (req, res, next) => {
+router.post('/webhooks', validateSchema({ body: webhookBodySchema }), asyncHandler(async (req, res, next) => {
   try {
     if (!req.is('application/json')) {
       return res.status(415).json({ error: 'Unsupported Media Type. Please send application/json' });
@@ -194,7 +196,7 @@ router.post('/webhooks', asyncHandler(async (req, res, next) => {
     const events = normalizeWebhookEvents(req.body?.events);
 
     if (!isValidWebhookUrl(rawUrl)) {
-      return res.status(400).json({ error: 'Invalid webhook URL. Must be http or https.' });
+      return res.status(400).json({ error: 'Invalid webhook URL. Must use HTTPS.' });
     }
 
     const secret = crypto.randomBytes(32).toString('hex');

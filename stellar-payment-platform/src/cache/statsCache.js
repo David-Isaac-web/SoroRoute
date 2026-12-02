@@ -19,7 +19,7 @@ const STATS_CACHE_TTL = process.env.STATS_CACHE_TTL_MS
  * @param {string|undefined} params.assetCode
  * @returns {string} Redis key, e.g. "stats:routing:day:2026-08-01:2026-08-31:XLM"
  */
-function buildRoutingStatsCacheKey({ startDate, endDate, groupBy, assetCode } = {}) {
+function buildRoutingStatsCacheKey({ startDate, endDate, groupBy, assetCode, weekStart } = {}) {
   const parts = [
     'stats:routing',
     groupBy || 'day',
@@ -27,6 +27,7 @@ function buildRoutingStatsCacheKey({ startDate, endDate, groupBy, assetCode } = 
     endDate || '',
     assetCode || '',
   ];
+  if (weekStart === 'sunday') parts.push('sunday');
   return parts.join(':');
 }
 

@@ -454,6 +454,12 @@ const compileAndOptimizeWasm = (options = {}) => {
     return options.wasmPath;
   }
 
+  // Dry runs should describe the deploy command without invoking local build
+  // tools. The optimized path is also the path used when --skip-build is set.
+  if (options.dryRun) {
+    return DEFAULT_OPTIMIZED_WASM_PATH;
+  }
+
   console.log('🔨 Compiling Soroban smart contract...');
 
   try {

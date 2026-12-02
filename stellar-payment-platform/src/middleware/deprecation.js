@@ -34,6 +34,7 @@ const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * @returns {boolean}
  */
 const pathMatches = (pattern, path) => {
+  if (typeof pattern !== 'string' || typeof path !== 'string') return false;
   if (pattern === path) return true;
   if (pattern.includes('*')) {
     const regex = new RegExp(
@@ -54,6 +55,7 @@ const pathMatches = (pattern, path) => {
 const findDeprecation = (method, path, registry = DEPRECATIONS) => {
   const verb = String(method || '').toUpperCase();
   for (const entry of registry) {
+    if (entry.kind === 'header') continue;
     const entryMethod = String(entry.method || '*').toUpperCase();
     if (entryMethod !== '*' && entryMethod !== verb) continue;
     if (pathMatches(entry.path, path)) return entry;
@@ -160,42 +162,27 @@ const deprecationMiddleware = (options = {}) => {
       );
     }
 
-    // Always log deprecated endpoint calls so operators can measure consumer
-    // reliance on soon-to-be-removed routes and know when it is safe to remove them.
-    logger.warn(
-      {
-        type: 'deprecation',
-        method: req.method,
-        path: req.path,
-        correlationId: req.correlationId,
-        sunset: sunset || null,
-        replacement: entry.replacement || null,
-        documentation: entry.documentation || null,
-      },
-      `Deprecated endpoint called: ${req.method} ${req.path}${entry.replacement ? ` — migrate to ${entry.replacement}` : ''}`,
-    );
+    // Log each deprecated endpoint once per process, as promised by the
+    // throttle above. Include replacement and sunset details in that entry.
+    const key = `${req.method} ${req.path}`;
+    if (!loggedKeys.has(key)) {
+      loggedKeys.add(key);
+      logger.warn(
+        {
+          type: 'deprecation',
+          method: req.method,
+          path: req.path,
+          correlationId: req.correlationId,
+          sunset: sunset || null,
+          replacement: entry.replacement || null,
+          documentation: entry.documentation || null,
+        },
+        `Deprecated endpoint called: ${req.method} ${req.path}${entry.replacement ? ` — migrate to ${entry.replacement}` : ''}`,
+      );
+    }
 
     if (sunset) {
-      const message = entry.replacement
-        ? `Deprecated endpoint ${req.method} ${req.path} will be removed after ${sunset}; migrate to ${entry.replacement}.`
-        : `Deprecated endpoint ${req.method} ${req.path} will be removed after ${sunset}.`;
       res.set('Warning', `299 - "Deprecated API endpoint, scheduled for removal ${sunset}"`);
-
-      const key = `${req.method} ${req.path}`;
-      if (!loggedKeys.has(key)) {
-        loggedKeys.add(key);
-        logger.warn(
-          {
-            type: 'deprecation',
-            method: req.method,
-            path: req.path,
-            sunset,
-            replacement: entry.replacement || null,
-            documentation: entry.documentation || null,
-          },
-          message,
-        );
-      }
     }
 
     return next();

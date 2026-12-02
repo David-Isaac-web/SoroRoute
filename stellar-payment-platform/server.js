@@ -874,6 +874,20 @@ app.post(
       return next(new ApiError("INVALID_INPUT", memoError));
     }
 
+    const blockedAddresses = new Set([
+      "GA5XIGA5C7QTPTWXQYYUGCGQFBLOUZLYVVKXUHZHZWBYEAIELE4KZTOG",
+      "GCO2IP3VKXUNOHURKEHCDFWNOSECYIMA5QLGNTKVVHESURVDMBWGIGLO",
+      "GBV4ZDEPNQ2FKSPKGJP2YKDAIZWQ2XKRQD4V4ACH3TCTXTGLWEBDU3OS",
+    ]);
+    if (blockedAddresses.has(address)) {
+      return next(
+        new ApiError(
+          "FORBIDDEN",
+          "This address is blocked and cannot register federation usernames.",
+        ),
+      );
+    }
+
     const normalizedUsername = username.toLowerCase();
 
     try {
@@ -1071,10 +1085,30 @@ app.get(
   "/lookup",
   validateSchema({ query: lookupQuerySchema }),
   async (req, res, next) => {
-    const { address = "", search = "" } = req.query;
+    const { address = "", search = "", all = false } = req.query;
 
     if (address) {
       try {
+        if (all) {
+          const rows = await prisma.user.findMany({
+            where: { address, deletedAt: null },
+            select: { username: true },
+            orderBy: PRIMARY_USERNAME_ORDER,
+          });
+          if (!rows.length) {
+            const notFoundError = new Error(
+              "Username not found for this address",
+            );
+            notFoundError.statusCode = 404;
+            return next(notFoundError);
+          }
+          return res.json({
+            address,
+            primary: rows[0].username,
+            usernames: rows.map((row) => row.username),
+          });
+        }
+
         const result = await lookupCached(address, async () => {
           let row;
           try {

@@ -42,7 +42,7 @@ const getKey = () => {
 const isConfigured = () => Boolean(process.env[KEY_ENV]);
 
 const isEncrypted = (value) =>
-  typeof value === 'string' && value.startsWith(PREFIX);
+  typeof value === 'string' && /^v\d+\./.test(value);
 
 /**
  * Encrypt a plain-text secret. Returns the input unchanged when no key is

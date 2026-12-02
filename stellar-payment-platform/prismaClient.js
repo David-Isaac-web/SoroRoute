@@ -12,12 +12,50 @@ logger.info('--- PRISMA CLIENT INITIALIZED ---');
 // ---------------------------------------------------------------------------
 
 let prisma;
+
+function positiveInteger(value, fallback) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/**
+ * Adds Prisma connection-pool defaults to DATABASE_URL while preserving any
+ * values already supplied by the deployment environment.
+ */
+function resolveDatasourceUrl(databaseUrl = process.env.DATABASE_URL) {
+  if (typeof databaseUrl !== 'string' || databaseUrl.length === 0) {
+    return databaseUrl;
+  }
+
+  try {
+    const url = new URL(databaseUrl);
+    if (!url.searchParams.has('connection_limit')) {
+      url.searchParams.set(
+        'connection_limit',
+        String(positiveInteger(process.env.DB_POOL_SIZE, 10)),
+      );
+    }
+    if (!url.searchParams.has('pool_timeout')) {
+      url.searchParams.set(
+        'pool_timeout',
+        String(positiveInteger(process.env.DB_POOL_TIMEOUT, 30)),
+      );
+    }
+    return url.toString();
+  } catch {
+    // Leave validation of malformed connection strings to Prisma itself.
+    return databaseUrl;
+  }
+}
+
 try {
   if (!process.env.DATABASE_URL) {
     throw new Error('DATABASE_URL is not set');
   }
   const { PrismaClient } = require('@prisma/client');
-  prisma = new PrismaClient();
+  prisma = new PrismaClient({
+    datasources: { db: { url: resolveDatasourceUrl() } },
+  });
 } catch (err) {
   logger.warn('Prisma client not found. Using fallback mock for tests.');
   prisma = {
@@ -100,4 +138,9 @@ function isPrismaConnectionError(error) {
   return causeCode.startsWith('P10');
 }
 
-module.exports = { prisma, isPrismaConnectionError, withTransaction };
+module.exports = {
+  prisma,
+  isPrismaConnectionError,
+  withTransaction,
+  resolveDatasourceUrl,
+};
