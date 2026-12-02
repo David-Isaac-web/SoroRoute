@@ -83,7 +83,6 @@ function Dashboard({
   const [isProcessing, setIsProcessing] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isReceiving, setIsReceiving] = useState(false)
-  const [activeBalancePanel, setActiveBalancePanel] = useState('')
   const [showBalance, setShowBalance] = useState(true)
   const [receiveAddress, setReceiveAddress] = useState('')
   const [receiveTag, setReceiveTag] = useState('')
@@ -100,15 +99,6 @@ function Dashboard({
 
   // Initialize latency tracker for real-time API monitoring
   const latencyTracker = useLatencyTracker(API_BASE);
-
-  // Derived state: recompute only when the wallet key changes.
-  const walletLabel = useMemo(
-    () =>
-      userPublicKey
-        ? `Connected: ${userPublicKey.substring(0, 5)}...${userPublicKey.substring(51)}`
-        : "",
-    [userPublicKey],
-  );
 
   // Derived state: formatted balance display, recomputed only when the
   // underlying balance value changes.
@@ -360,11 +350,16 @@ function Dashboard({
       }
 
       toast.loading("Approve the transaction in your wallet...", { id: toastId });
-      let signedXdrResponse;
       try {
-        signedXdrResponse = await freighterApi.signTransaction(
+        const signingResponse = await freighterApi.signTransaction(
           assembledTransaction.toXDR(),
         );
+        if (signingResponse.error) {
+          throw new Error(signingResponse.error.message || "Wallet signing failed.");
+        }
+        if (!signingResponse.signedTxXdr) {
+          throw new Error("The wallet did not return a signed transaction.");
+        }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         throw new Error(`Wallet signing failed: ${message}`, { cause: err });
@@ -410,6 +405,7 @@ function Dashboard({
         onAnalyticsClick={onAnalyticsClick}
         onHistoryClick={onHistoryClick}
         onHelpClick={onHelpClick}
+        canRegister={canRegister}
       />
       <header className="dashboard-header">
         <NetworkBadge />

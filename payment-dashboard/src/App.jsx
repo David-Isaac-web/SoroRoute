@@ -489,6 +489,45 @@ const [activeView, setActiveView] = useState('dashboard')
     );
   }
 
+  if (activeView === "history") {
+    return (
+      <>
+        {isOffline && (
+          <div
+            style={{
+              backgroundColor: "#DC2626",
+              color: "#FFFFFF",
+              padding: "12px 16px",
+              textAlign: "center",
+              fontWeight: "500",
+              fontSize: "14px",
+              position: "sticky",
+              top: 0,
+              zIndex: 1000,
+            }}
+          >
+            You are currently offline. Transactions will fail.
+          </div>
+        )}
+        <Suspense fallback={<ViewFallback label="Loading history..." />}>
+          <HistoryPage
+            userPublicKey={userPublicKey}
+            setUserPublicKey={setUserPublicKey}
+            onConnectWallet={handleConnectWallet}
+            onDisconnectWallet={handleDisconnectWallet}
+            onRefreshBalance={loadBalance}
+            onDashboardClick={() => handleNavigate("dashboard")}
+            onAnalyticsClick={() => handleNavigate("analytics")}
+            onHelpClick={() => handleNavigate("help")}
+            onRegisterClick={() => handleNavigate("register")}
+            canRegister={registrationState !== "existing"}
+          />
+        </Suspense>
+        {dialogs}
+      </>
+    );
+  }
+
   if (activeView === "help") {
     return (
       <>
