@@ -1,11 +1,11 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use payment_router::{PaymentRouter, PaymentRouterClient};
+use payment_router::{Payment, PaymentRouter, PaymentRouterClient};
 use soroban_sdk::{
-    testutils::{Address as _, Ledger as _},
+    testutils::Address as _,
     token::{Client as TokenClient, StellarAssetClient},
-    Address, Env, Vec,
+    vec, Address, Env,
 };
 
 /// Helper to build a deterministic-ish edge-case amount from a raw byte.
@@ -31,17 +31,17 @@ fuzz_target!(|data: &[u8]| {
 
     // Set up token (Stellar asset contract) and the payment router.
     let admin = Address::generate(&env);
+    let treasury = Address::generate(&env);
     let token_admin = Address::generate(&env);
-    let token_contract = env.register_stellar_asset_contract_v2(token_admin.clone());
-    let token_id = token_contract.address();
+    let token_id = env.register_stellar_asset_contract(token_admin.clone());
     let token_client = TokenClient::new(&env, &token_id);
     let token_admin_client = StellarAssetClient::new(&env, &token_id);
 
     let contract_id = env.register_contract(None, PaymentRouter);
     let client = PaymentRouterClient::new(&env, &contract_id);
 
-    // Initialize the router with the token.
-    client.initialize(&admin, &token_id);
+    // Initialize the router with the fee configuration required by the current ABI.
+    client.initialize(&admin, &treasury, &100, &1_000, &1_000_000_000);
 
     // Create a set of users and fund them so refunds can be credited.
     let user_count = ((data[0] % 4) + 1) as usize;
@@ -52,20 +52,23 @@ fuzz_target!(|data: &[u8]| {
         users.push_back(user);
     }
 
-    // Credit refund balances by routing payments that will fail / be refunded.
-    // We attempt routing to a non-existent recipient path to exercise the
-    // refund ledger, then also directly credit via withdraw/claim flows.
+    // Exercise batch routing using fuzzed edge-case amounts before probing the
+    // refund ledger. Rejected transfers must return errors rather than trap.
     let credit_selector = data[1];
     let credit_amount = edge_amount(credit_selector, i128::from(data[2]) * 1_000);
 
     for user in users.iter() {
-        // Attempt a routing call that may credit a refund balance.
-        // Use a small recipient set; failures should be graceful.
-        let mut recipients: Vec<(Address, i128)> = Vec::new(&env);
         let recipient = Address::generate(&env);
-        recipients.push_back((recipient, credit_amount));
-        // Ignore result: routing may legitimately fail (e.g. insufficient balance).
-        let _ = client.try_route_payments(&user, &recipients);
+        let payments = vec![
+            &env,
+            Payment {
+                sender: user.clone(),
+                recipient,
+                token_address: token_id.clone(),
+                amount: credit_amount,
+            },
+        ];
+        let _ = client.try_route_payments(&payments);
     }
 
     // Now randomly interleave refund operations.
@@ -82,7 +85,7 @@ fuzz_target!(|data: &[u8]| {
         match op {
             0 => {
                 // get_refund_balance should never panic.
-                let _ = client.get_refund_balance(&user);
+                let _ = client.get_refund_balance(&user, &token_id);
             }
             1 => {
                 // withdraw_refund with edge-case amounts.
@@ -95,18 +98,18 @@ fuzz_target!(|data: &[u8]| {
                 };
                 let amount = edge_amount(data[(idx.saturating_sub(1)) % data.len()], raw);
                 // Must not panic; may return an error gracefully.
-                let _ = client.try_withdraw_refund(&user, &amount);
+                let _ = client.try_withdraw_refund(&user, &token_id, &amount);
             }
             _ => {
                 // claim_all_refunds must not panic, even with amount > balance.
-                let _ = client.try_claim_all_refunds(&user);
+                let _ = client.try_claim_all_refunds(&user, &token_id);
             }
         }
     }
 
     // Final invariant: balances are non-negative and token balance is consistent.
     for user in users.iter() {
-        if let Ok(balance) = client.try_get_refund_balance(&user) {
+        if let Ok(balance) = client.try_get_refund_balance(&user, &token_id) {
             if let Ok(b) = balance {
                 assert!(b >= 0, "refund balance must never be negative");
             }

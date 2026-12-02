@@ -132,32 +132,29 @@ fuzz_target!(|input: FuzzInput| {
     for op in input.refund_ops.iter().take(MAX_PAYMENTS) {
         match op {
             FuzzRefundOp::GetBalance { recipient_idx } => {
-                let recipient =
-                    &recipients[*recipient_idx as usize % recipients.len()];
+                let recipient = &recipients[*recipient_idx as usize % recipients.len()];
                 // A balance query must never panic; the value itself is
                 // unconstrained.
-                let _ = client.get_refund_balance(recipient);
+                let _ = client.get_refund_balance(recipient, &token_address);
             }
             FuzzRefundOp::Withdraw {
                 recipient_idx,
                 amount,
             } => {
-                let recipient =
-                    &recipients[*recipient_idx as usize % recipients.len()];
+                let recipient = &recipients[*recipient_idx as usize % recipients.len()];
                 // Exercise both the fuzzer-provided amount and an amount
                 // guaranteed to exceed any plausible balance.
-                let _ = client.try_withdraw_refund(recipient, amount);
+                let _ = client.try_withdraw_refund(recipient, &token_address, &amount);
                 let oversized = client
-                    .get_refund_balance(recipient)
+                    .get_refund_balance(recipient, &token_address)
                     .saturating_add(1);
-                let _ = client.try_withdraw_refund(recipient, &oversized);
+                let _ = client.try_withdraw_refund(recipient, &token_address, &oversized);
             }
             FuzzRefundOp::ClaimAll { recipient_idx } => {
-                let recipient =
-                    &recipients[*recipient_idx as usize % recipients.len()];
+                let recipient = &recipients[*recipient_idx as usize % recipients.len()];
                 // `claim_all_refunds` must handle an empty/insufficient
                 // balance gracefully rather than panicking.
-                let _ = client.try_claim_all_refunds(recipient);
+                let _ = client.try_claim_all_refunds(recipient, &token_address);
             }
         }
     }
