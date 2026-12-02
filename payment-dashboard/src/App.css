@@ -206,6 +206,26 @@
   box-shadow: 0 0 0 4px var(--ring);
 }
 
+.registration .availability-message {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.registration .availability-message--available {
+  color: #15803d;
+}
+
+.registration .availability-message--taken,
+.registration .availability-message--error {
+  color: #b91c1c;
+}
+
+.registration .availability-message--checking {
+  color: #64748b;
+}
+
 .registration .helper-row {
   display: flex;
   justify-content: space-between;

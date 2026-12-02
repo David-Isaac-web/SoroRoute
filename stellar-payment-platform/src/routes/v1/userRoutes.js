@@ -42,6 +42,8 @@ const {
 } = require("../../services/activityService");
 const {
   registerBodySchema,
+  usernameAvailabilityQuerySchema,
+  isReservedUsername,
   lookupQuerySchema,
   usersQuerySchema,
   activityQuerySchema,
@@ -384,6 +386,33 @@ router.post("/users/:username/transfer", async (req, res, next) => {
 
 router.all("/register", (req, res, next) =>
   next(new ApiError("METHOD_NOT_ALLOWED")),
+);
+
+/**
+ * Reports whether a username can be registered. The result is advisory; the
+ * unique database constraint remains authoritative when registration occurs.
+ */
+router.get(
+  "/username-availability",
+  validateSchema({ query: usernameAvailabilityQuerySchema }),
+  asyncHandler(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const { username } = req.query;
+    if (isReservedUsername(username)) {
+      return res.json({ username, available: false, reason: "reserved" });
+    }
+
+    const existing = await prisma.user.findUnique({
+      where: { username },
+      select: { username: true },
+    });
+
+    return res.json({
+      username,
+      available: !existing,
+      ...(existing && { reason: "taken" }),
+    });
+  }),
 );
 
 // #18 — Soft-delete endpoint. Sets deleted_at to now() instead of running a

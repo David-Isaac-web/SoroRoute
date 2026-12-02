@@ -61,6 +61,19 @@ const registerBodySchema = z
     path: ['username'],
   });
 
+/** GET /username-availability query. */
+const usernameAvailabilityQuerySchema = z
+  .object({
+    username: z
+      .string({ error: 'username is required' })
+      .trim()
+      .min(3, 'username must be between 3 and 20 characters')
+      .max(20, 'username must be between 3 and 20 characters')
+      .regex(/^[a-zA-Z0-9-]+$/, 'username must contain only letters, numbers, and hyphens')
+      .transform((username) => username.toLowerCase()),
+  })
+  .loose();
+
 /** GET /federation query. */
 const federationQuerySchema = z
   .object({
@@ -153,6 +166,7 @@ const verifyEmailConfirmBodySchema = verifyEmailBodySchema.extend({
 
 module.exports = {
   registerBodySchema,
+  usernameAvailabilityQuerySchema,
   federationQuerySchema,
   lookupQuerySchema,
   usersQuerySchema,

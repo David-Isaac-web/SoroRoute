@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { API_BASE, apiErrorMessage, walletKit } from './shared'; // <-- 1. Import walletKit instead of Freighter
 
-const USERNAME_REGEX = /^[a-zA-Z0-9]/;
+const USERNAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9-]*$/;
 
 /**
  * @typedef {Object} RegistrationPageProps
@@ -28,6 +28,10 @@ function RegistrationPage({
 }) {
   const [username, setUsername] = useState("");
   const [usernameError, setUsernameError] = useState("");
+  const [usernameAvailability, setUsernameAvailability] = useState({
+    state: "idle",
+    message: "",
+  });
   const [addressError, setAddressError] = useState("");
   const [memoType, setMemoType] = useState("");
   const [memo, setMemo] = useState("");
@@ -51,6 +55,52 @@ function RegistrationPage({
   const setStatusMessage = (text, tone = "neutral") => {
     setStatus({ text, tone });
   };
+
+  useEffect(() => {
+    const candidate = username.trim().toLowerCase();
+    if (
+      candidate.length < 3 ||
+      candidate.length > 20 ||
+      !USERNAME_REGEX.test(candidate)
+    ) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(async () => {
+      setUsernameAvailability({ state: "checking", message: "Checking availability…" });
+      try {
+        const response = await fetch(
+          `${API_BASE}/username-availability?username=${encodeURIComponent(candidate)}`,
+          { signal: controller.signal },
+        );
+        const data = await response.json().catch(() => null);
+        if (!response.ok || typeof data?.available !== "boolean") {
+          throw new Error("Availability check failed.");
+        }
+
+        setUsernameAvailability(data.available
+          ? { state: "available", message: "Username is available." }
+          : {
+              state: "taken",
+              message: data.reason === "reserved"
+                ? "This username is reserved."
+                : "Username is already taken.",
+            });
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
+        setUsernameAvailability({
+          state: "error",
+          message: "Could not check availability. You can still try registering.",
+        });
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [username]);
 
   useEffect(() => {
     if (!userPublicKey) {
@@ -119,9 +169,14 @@ function RegistrationPage({
       return;
     }
 
+    if (cleaned.length > 20) {
+      setStatusMessage("Username must be no more than 20 characters.", "error");
+      return;
+    }
+
     if (!USERNAME_REGEX.test(cleaned)) {
       setStatusMessage(
-        "Username may only contain letters, numbers, hyphens, and underscores.",
+        "Username may only contain letters, numbers, and hyphens.",
         "error",
       );
       return;
@@ -332,14 +387,25 @@ function RegistrationPage({
             <input
               type="text"
               value={username}
+              maxLength={20}
               onChange={(event) => {
                 setUsername(event.target.value);
+                setUsernameAvailability({ state: "idle", message: "" });
                 if (usernameError) setUsernameError("");
               }}
-              placeholder="stellar-fan"
+              placeholder="tagroute-fan"
               autoComplete="off"
             />
             {usernameError && <small className="field-error">{usernameError}</small>}
+            {usernameAvailability.message && (
+              <small
+                className={`availability-message availability-message--${usernameAvailability.state}`}
+                role="status"
+                aria-live="polite"
+              >
+                {usernameAvailability.message}
+              </small>
+            )}
           </label>
 
           <label className="field">
