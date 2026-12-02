@@ -41,6 +41,12 @@ jobs:
       - name: Build contract to WASM
         run: cargo build --target wasm32-unknown-unknown --release
 
+      - name: Optimize contract WASM
+        run: |
+          stellar contract optimize \
+            --wasm target/wasm32-unknown-unknown/release/payment_router.wasm \
+            --wasm-out target/wasm32-unknown-unknown/release/payment_router.optimized.wasm
+
       - name: Deploy to Testnet
         run: |
           # Generate deployer keypair
@@ -51,7 +57,7 @@ jobs:
           
           # Deploy contract
           CONTRACT_ID=$(stellar contract deploy \
-            --wasm target/wasm32-unknown-unknown/release/payment_router.wasm \
+            --wasm target/wasm32-unknown-unknown/release/payment_router.optimized.wasm \
             --source deployer \
             --network testnet)
           

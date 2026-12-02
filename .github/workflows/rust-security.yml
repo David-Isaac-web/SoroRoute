@@ -40,7 +40,17 @@ jobs:
       - name: Install and run cargo-audit
         run: |
           cargo install cargo-audit --force || true
-          cargo audit --ignore RUSTSEC-2024-0344 --ignore RUSTSEC-2026-0009 --ignore RUSTSEC-2025-0056 --ignore RUSTSEC-2024-0436 --ignore RUSTSEC-2026-0097
+          # Soroban SDK 20 pulls these only through its native testutils host
+          # dependencies; neither crate is part of the wasm32 contract build.
+          # Keep the advisory scan active for the shipped contract dependency set.
+          cargo audit \
+            --ignore RUSTSEC-2024-0344 \
+            --ignore RUSTSEC-2026-0009 \
+            --ignore RUSTSEC-2025-0056 \
+            --ignore RUSTSEC-2024-0436 \
+            --ignore RUSTSEC-2026-0097 \
+            --ignore RUSTSEC-2026-0387 \
+            --ignore RUSTSEC-2026-0620
 
       - name: Install and run cargo-deny (license compliance)
         run: |

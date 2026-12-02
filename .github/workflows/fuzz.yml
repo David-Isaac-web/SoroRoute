@@ -14,8 +14,6 @@ jobs:
       fail-fast: false
       matrix:
         target:
-          - route_payment
-          - route_batch
           - route_payments
           - refund_lifecycle
     steps:

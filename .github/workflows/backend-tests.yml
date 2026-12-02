@@ -49,5 +49,16 @@ jobs:
       - name: Apply database migrations
         run: npm run prisma:deploy
 
+      - name: Seed test database and export admin API key
+        run: |
+          seed_output="$(npm run db:seed --silent)"
+          test_admin_api_key="$(printf '%s\n' "$seed_output" | sed -n 's/^TEST_ADMIN_API_KEY=//p' | tail -n 1)"
+          if [ -z "$test_admin_api_key" ]; then
+            echo "::error::Database seed did not emit TEST_ADMIN_API_KEY."
+            exit 1
+          fi
+          echo "::add-mask::$test_admin_api_key"
+          echo "TEST_ADMIN_API_KEY=$test_admin_api_key" >> "$GITHUB_ENV"
+
       - name: Run tests
         run: npm test
