@@ -19,11 +19,7 @@ allow = [
     "CC0-1.0",
 ]
 
-# Treat unlicensed crates as an error.
-unlicensed = "deny"
-
-# Deny any licence not in the allow list.
-allow-osi-fsf-free = "neither"
+# Licenses not listed above are denied by default.
 
 # Confidence threshold for licence text detection (0.0–1.0).
 confidence-threshold = 0.8

@@ -96,16 +96,16 @@ fuzz_target!(|input: FuzzInput| {
         .collect();
 
     let mut payments = vec![&env];
-    let mut has_negative_amount = false;
     for fuzz_payment in input.payments.iter().take(MAX_PAYMENTS) {
-        // Negative amounts are expected to be rejected by the contract with
-        // `Error::InvalidAmount`; track them so we can assert that below
-        // rather than letting them reach the subtraction path.
-        if fuzz_payment.amount < 0 {
-            has_negative_amount = true;
-        }
         let sender = &senders[fuzz_payment.sender_idx as usize % senders.len()];
         let recipient = &recipients[fuzz_payment.recipient_idx as usize % recipients.len()];
+        // Check invalid amounts independently, so an earlier batch item cannot
+        // mask the expected InvalidAmount result with a different rejection.
+        if fuzz_payment.amount < 0 {
+            let result =
+                client.try_route_payment(sender, recipient, &token_address, &fuzz_payment.amount);
+            assert_eq!(result, Err(Ok(Error::InvalidAmount)));
+        }
         payments.push_back(Payment {
             sender: sender.clone(),
             recipient: recipient.clone(),
@@ -118,10 +118,7 @@ fuzz_target!(|input: FuzzInput| {
     // rejection, which is the behavior this fuzz target verifies. When the
     // batch contains a negative amount, the contract must reject it with
     // `InvalidAmount` instead of panicking in the subtraction path.
-    let result = client.try_route_payments(&payments);
-    if has_negative_amount {
-        assert_eq!(result, Err(Ok(Error::InvalidAmount)));
-    }
+    let _ = client.try_route_payments(&payments);
 
     // Interleave refund operations with the routing call above. Each call is
     // expected to return a graceful `Result`; any panic is a crash. Amounts

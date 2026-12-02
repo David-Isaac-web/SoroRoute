@@ -5,7 +5,7 @@ use payment_router::{Payment, PaymentRouter, PaymentRouterClient};
 use soroban_sdk::{
     testutils::Address as _,
     token::{Client as TokenClient, StellarAssetClient},
-    vec, Address, Env,
+    vec, Address, Env, Vec,
 };
 
 /// Helper to build a deterministic-ish edge-case amount from a raw byte.

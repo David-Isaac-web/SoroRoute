@@ -258,6 +258,7 @@ EOF
 
 # Keep generated output compatible with git diff --check on all platforms.
 sed -i 's/[[:space:]]*$//' "$PACKAGE_DIR/src/index.ts"
+printf '\n' >> "$PACKAGE_DIR/src/index.ts"
 
 # The generated README references the temp-dir package name; swap it for the
 # real scoped name so the checked-in docs stay accurate (keeping the

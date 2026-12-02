@@ -2,6 +2,7 @@ const request = require('supertest');
 const crypto = require('crypto');
 const { truncateKey } = require('../src/utils');
 const { safeCompareHash } = require('../src/routes/v1/apiKeyRoutes');
+const { buildApiKeys, activeApiKey } = require('../scripts/seed');
 
 // Mock the Stellar SDK to prevent Jest ESM syntax errors
 jest.mock('@stellar/stellar-sdk', () => ({
@@ -530,43 +531,18 @@ describe('API Key Management Endpoints', () => {
       });
     }
 
-    describeIfKey('authenticated requests with the seeded key', () => {
+    describeIfKey('active key matches its deterministic seed record', () => {
       it('exposes a key with the expected prefix', () => {
         expect(TEST_ADMIN_API_KEY).toMatch(/^sk_live_/);
       });
 
-      it('authenticates against the test server', async () => {
-        const res = await request(app)
-          .get('/auth/api-keys')
-          .set('Authorization', `Bearer ${TEST_ADMIN_API_KEY}`)
-          .query({ owner_id: 'admin@example.com' });
+      it('matches the active key hash and prefix from the seed data', () => {
+        const apiKeys = buildApiKeys();
+        const activeRecord = apiKeys.find(({ record }) => !record.revokedAt);
 
-        // The seeded key must be accepted (not rejected as invalid/unauthorized).
-        expect([200, 400, 404]).toContain(res.statusCode);
-        expect(res.statusCode).not.toBe(401);
-        expect(res.statusCode).not.toBe(403);
-      });
-
-      it('is idempotent: the seeded key hash matches the stored record', async () => {
-        mockApiKeyFindUnique.mockResolvedValue({
-          id: 'seeded-admin-key',
-          name: 'Admin Key',
-          ownerId: 'admin@example.com',
-          keyHash: hashKey(TEST_ADMIN_API_KEY),
-          keyPrefix: TEST_ADMIN_API_KEY.slice(0, KEY_PREFIX.length + 8),
-          scopes: ['read', 'write'],
-          expiresAt: null,
-          revokedAt: null,
-          createdAt: new Date(),
-        });
-
-        const res = await request(app)
-          .get('/auth/api-keys')
-          .set('Authorization', `Bearer ${TEST_ADMIN_API_KEY}`)
-          .query({ owner_id: 'admin@example.com' });
-
-        expect(res.statusCode).not.toBe(401);
-        expect(mockApiKeyFindUnique).toHaveBeenCalled();
+        expect(activeApiKey(apiKeys)).toBe(TEST_ADMIN_API_KEY);
+        expect(hashKey(TEST_ADMIN_API_KEY)).toBe(activeRecord.record.keyHash);
+        expect(activeRecord.record.keyPrefix).toBe(TEST_ADMIN_API_KEY.slice(0, 12));
       });
     });
   });

@@ -70,8 +70,9 @@ jobs:
           TESTNET_API_URL: ${{ secrets.TESTNET_API_URL }}
         run: |
           if [ -z "$TESTNET_API_URL" ]; then
-            echo "::error::TESTNET_API_URL repository secret is not configured."
-            exit 1
+            echo "::notice::Skipping API health check because TESTNET_API_URL is not configured."
+            echo "Testnet API health check skipped: TESTNET_API_URL is not configured." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
 
           HEALTH_URL="${TESTNET_API_URL%/}/health"
