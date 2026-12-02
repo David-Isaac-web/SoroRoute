@@ -56,7 +56,7 @@ import {
  * @typedef {Object} HistoryPageProps
  * @property {string | null} userPublicKey
  * @property {(address: string) => void} setUserPublicKey
- * @property {() => Promise<{ address?: string } | void>} onConnectWallet
+ * @property {() => Promise<{ ok?: boolean, error?: string, address?: string }> | void} onConnectWallet
  * @property {() => void} onDisconnectWallet
  * @property {() => void} onRefreshBalance
  * @property {() => void} onDashboardClick
@@ -121,7 +121,7 @@ function HistoryPage({
     setIsConnecting(true);
     try {
       const result = await onConnectWallet();
-      if (result?.address) {
+      if (result && result.address) {
         setUserPublicKey(result.address);
       }
     } finally {

@@ -1,5 +1,3 @@
-const STELLAR_NETWORK = (import.meta.env.VITE_STELLAR_NETWORK || '').toLowerCase()
-
 function inferNetwork() {
   const explicit = (import.meta.env.VITE_NETWORK || '').toLowerCase()
   if (explicit === 'mainnet' || explicit === 'public') return 'mainnet'
@@ -13,13 +11,14 @@ function inferNetwork() {
 }
 
 function resolveNetwork() {
-  if (STELLAR_NETWORK === 'mainnet' || STELLAR_NETWORK === 'testnet') {
-    return STELLAR_NETWORK
+  const stellarNetwork = (import.meta.env.VITE_STELLAR_NETWORK || '').toLowerCase();
+  if (stellarNetwork === 'mainnet' || stellarNetwork === 'testnet') {
+    return stellarNetwork
   }
 
-  if (STELLAR_NETWORK) {
+  if (stellarNetwork) {
     console.warn(
-      `[NetworkBadge] Unrecognized VITE_STELLAR_NETWORK value "${STELLAR_NETWORK}". ` +
+      `[NetworkBadge] Unrecognized VITE_STELLAR_NETWORK value "${stellarNetwork}". ` +
         'Expected "testnet" or "mainnet". Falling back to inference.'
     )
   } else {
@@ -33,10 +32,8 @@ function resolveNetwork() {
   return inferNetwork()
 }
 
-const NETWORK = resolveNetwork()
-const isMainnet = NETWORK === 'mainnet'
-
 export default function NetworkBadge() {
+  const isMainnet = resolveNetwork() === 'mainnet';
   return (
     <span
       className="network-badge"

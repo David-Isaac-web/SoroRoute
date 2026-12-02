@@ -1,4 +1,5 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig } from 'vitest/config'
+import { loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import { visualizer } from 'rollup-plugin-visualizer'
@@ -61,6 +62,10 @@ export default defineConfig(({ mode }) => {
     // Explicitly declare the public assets directory so it is obvious which
     // static files (robots.txt, sitemap.xml, …) will be copied to dist/.
     publicDir: 'public',
+    test: {
+      environment: 'jsdom',
+      setupFiles: ['./src/test/setup.js'],
+    },
     server: {
       port: 3000,
       proxy: {

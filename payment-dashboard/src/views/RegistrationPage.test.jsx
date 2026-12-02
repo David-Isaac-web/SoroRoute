@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 // ── vi.hoisted: variables referenced inside vi.mock factory closures ──
-const { mockSignBlob, mockOpenModal } = vi.hoisted(() => ({
-  mockSignBlob: vi.fn(),
+const { mockSignMessage, mockOpenModal } = vi.hoisted(() => ({
+  mockSignMessage: vi.fn(),
   mockOpenModal: vi.fn(),
 }));
 
@@ -18,9 +18,8 @@ vi.mock('@creit.tech/stellar-wallets-kit', () => {
     getAddress() {
       return Promise.resolve('GABC1234567890ABCDEF1234567890ABCDEF1234567890ABCDEF1234567890AB');
     }
-    // signBlob is checked via `walletKit.signBlob ?` in RegistrationPage
-    signBlob(...args) {
-      return mockSignBlob(...args);
+    signMessage(...args) {
+      return mockSignMessage(...args);
     }
   }
   return {
@@ -60,7 +59,7 @@ describe('RegistrationPage – signing-failure path', () => {
 
   /** Fill in a valid username and click Register. */
   const submitRegistration = () => {
-    fireEvent.change(screen.getByPlaceholderText('stellar-fan'), {
+    fireEvent.change(screen.getByPlaceholderText('tagroute-fan'), {
       target: { value: 'alice' },
     });
     fireEvent.click(screen.getByRole('button', { name: /register username/i }));
@@ -70,7 +69,7 @@ describe('RegistrationPage – signing-failure path', () => {
     // Stub fetch: suppress the /lookup call on mount
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, text: async () => '' }));
 
-    mockSignBlob.mockRejectedValue(new Error('User rejected'));
+    mockSignMessage.mockRejectedValue(new Error('User rejected'));
 
     renderPage();
     submitRegistration();
@@ -85,7 +84,7 @@ describe('RegistrationPage – signing-failure path', () => {
   it('shows the signing-cancelled message when the wallet times out', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, text: async () => '' }));
 
-    mockSignBlob.mockRejectedValue(new Error('Timed out waiting for user'));
+    mockSignMessage.mockRejectedValue(new Error('Timed out waiting for user'));
 
     renderPage();
     submitRegistration();
@@ -100,7 +99,7 @@ describe('RegistrationPage – signing-failure path', () => {
   it('shows the LOBSTR-specific message when signMessage is unsupported', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, text: async () => '' }));
 
-    mockSignBlob.mockRejectedValue(new Error('signMessage is not supported'));
+    mockSignMessage.mockRejectedValue(new Error('signMessage is not supported'));
 
     renderPage();
     submitRegistration();
@@ -115,7 +114,7 @@ describe('RegistrationPage – signing-failure path', () => {
   it('resets isSubmitting after a signing failure (Register button re-enabled)', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, text: async () => '' }));
 
-    mockSignBlob.mockRejectedValue(new Error('User rejected'));
+    mockSignMessage.mockRejectedValue(new Error('User rejected'));
 
     renderPage();
 
@@ -129,14 +128,14 @@ describe('RegistrationPage – signing-failure path', () => {
     );
 
     // Button must be re-enabled — no optimistic state remains
-    expect(submitBtn.disabled).toBe(false);
+    expect(submitBtn).not.toBeDisabled();
   });
 
   it('does NOT submit the registration fetch when signing fails', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 404, text: async () => '' });
     vi.stubGlobal('fetch', fetchMock);
 
-    mockSignBlob.mockRejectedValue(new Error('User rejected'));
+    mockSignMessage.mockRejectedValue(new Error('User rejected'));
 
     renderPage();
     submitRegistration();

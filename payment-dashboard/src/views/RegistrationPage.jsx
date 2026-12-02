@@ -211,50 +211,14 @@ function RegistrationPage({
     try {
       const message = `register:${cleaned.toLowerCase()}:${userPublicKey}`;
 
-      // 4. Use walletKit to sign the data dynamically based on the selected wallet
-      // Note: Some wallet kit versions wrap this differently. If signBlob is unavailable,
-      // check your specific @creit.tech/stellar-wallets-kit version docs for message signing.
-      const result = walletKit.signBlob
-        ? await walletKit.signBlob(message)
-        : await walletKit.signMessage(message, { address: userPublicKey });
+      const result = await walletKit.signMessage(message, { address: userPublicKey });
 
-      if (result && result.error) throw new Error(result.error);
-
-      let rawSignature = typeof result === 'string' ? result : (result.signedMessage || result.signature);
-
-      // walletKit might return a Uint8Array or Buffer object. Convert to base64 string.
-      if (typeof rawSignature === 'object' && rawSignature !== null) {
-        /** @type {Uint8Array} */
-        let uint8;
-        if (rawSignature.type === 'Buffer' && Array.isArray(rawSignature.data)) {
-          uint8 = new Uint8Array(rawSignature.data);
-        } else if (rawSignature instanceof Uint8Array) {
-          uint8 = rawSignature;
-        } else if (rawSignature.buffer instanceof ArrayBuffer) {
-          uint8 = new Uint8Array(rawSignature.buffer);
-        } else {
-          uint8 = new Uint8Array(Object.values(rawSignature));
-        }
-        let binary = '';
-        for (let i = 0; i < uint8.length; i++) {
-          binary += String.fromCharCode(uint8[i]);
-        }
-        // If the walletKit accidentally returned the ASCII bytes of the base64 string,
-        // 'binary' will just be the base64 string itself. We shouldn't double-encode it.
-        if (binary.length >= 80 && binary.length <= 90 && /^[a-zA-Z0-9+/]+={0,2}$/.test(binary)) {
-          signature = binary;
-        } else {
-          signature = btoa(binary);
-        }
-      } else {
-        signature = rawSignature;
-      }
-
-      if (!signature) {
+      if (!result.signedMessage) {
         throw new Error("Failed to capture signature from wallet.");
       }
 
-      signerAddress = userPublicKey;
+      signature = result.signedMessage;
+      signerAddress = result.signerAddress || userPublicKey;
 
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -265,8 +229,10 @@ function RegistrationPage({
           "error"
         );
       } else {
-        // Handle all other normal errors
-        setStatusMessage(message || "Signature request cancelled.", "error");
+        setStatusMessage(
+          "Transaction signing was cancelled or failed — no transaction was submitted.",
+          "error"
+        );
       }
       setIsSubmitting(false);
       return;

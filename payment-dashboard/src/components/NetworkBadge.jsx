@@ -36,6 +36,7 @@ function resolveNetwork(value) {
   return normalized === 'mainnet' ? 'mainnet' : DEFAULT_NETWORK;
 }
 
+/** @param {{ network?: string }} [props] */
 export default function NetworkBadge({ network } = {}) {
   const rawNetwork = network !== undefined ? network : import.meta.env?.VITE_NETWORK;
   const resolved = resolveNetwork(rawNetwork);

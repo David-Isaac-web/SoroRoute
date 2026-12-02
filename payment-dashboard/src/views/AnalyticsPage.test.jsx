@@ -19,12 +19,13 @@ vi.mock('@creit.tech/stellar-wallets-kit', () => {
 });
 
 const noop = () => {};
+const connectWallet = async () => ({ ok: true });
 
 const renderPage = () =>
   render(
     <AnalyticsPage
       userPublicKey={null}
-      onConnectWallet={noop}
+      onConnectWallet={connectWallet}
       onDisconnectWallet={noop}
       onDashboardClick={noop}
       onHistoryClick={noop}
@@ -69,9 +70,9 @@ describe('AnalyticsPage', () => {
   });
 
   it('shows the loading fallback while the lazy AnalyticsPage chunk loads', async () => {
-    let resolveImport;
+    let resolveImport = () => {};
     const importPromise = new Promise((resolve) => {
-      resolveImport = resolve;
+      resolveImport = () => resolve();
     });
 
     const LazyAnalyticsPage = lazy(() => importPromise.then(() => ({ default: AnalyticsPage })));
@@ -80,7 +81,7 @@ describe('AnalyticsPage', () => {
       <Suspense fallback={<div role="status">Loading analytics...</div>}>
         <LazyAnalyticsPage
           userPublicKey={null}
-          onConnectWallet={noop}
+          onConnectWallet={connectWallet}
           onDisconnectWallet={noop}
           onDashboardClick={noop}
           onHistoryClick={noop}

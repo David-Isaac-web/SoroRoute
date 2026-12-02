@@ -76,18 +76,20 @@ export const resolveRecipient = async (inputValue) => {
  */
 export const apiErrorMessage = (data, fallback) => {
   if (data && typeof data === 'object') {
-    const { error } = data;
-    if (error && typeof error === 'object' && error.message) {
-      return error.message;
+    const payload = /** @type {Record<string, unknown>} */ (data);
+    const error = payload.error;
+    if (error && typeof error === 'object') {
+      const message = /** @type {Record<string, unknown>} */ (error).message;
+      if (typeof message === 'string' && message) return message;
     }
     if (typeof error === 'string' && error) {
       return error;
     }
-    if (typeof data.detail === 'string' && data.detail) {
-      return data.detail;
+    if (typeof payload.detail === 'string' && payload.detail) {
+      return payload.detail;
     }
-    if (typeof data.message === 'string' && data.message) {
-      return data.message;
+    if (typeof payload.message === 'string' && payload.message) {
+      return payload.message;
     }
   }
   return fallback;
@@ -154,9 +156,7 @@ export const useNavState = () => {
       return () => mediaQuery.removeEventListener('change', syncNav);
     }
 
-    // @ts-expect-error - legacy MediaQueryList API for older browsers
     mediaQuery.addListener(syncNav);
-    // @ts-expect-error - legacy MediaQueryList API for older browsers
     return () => mediaQuery.removeListener(syncNav);
   }, []);
 

@@ -2,38 +2,73 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, cleanup, act } from '@testing-library/react';
 import App from './App';
 
-const STORAGE_KEY = 'stellar_dashboard_wallet_pubkey';
+const STORAGE_KEY = 'stellar.wallet.publicKey';
 const TEST_PUBLIC_KEY = 'GABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUV';
 
-vi.mock('@stellar/freighter-api', () => ({
-  isConnected: vi.fn(),
-  getPublicKey: vi.fn(),
-  requestAccess: vi.fn(),
+const { mockGetAddress, mockGetSupportedWallets, mockSetWallet } = vi.hoisted(() => ({
+  mockGetAddress: vi.fn(),
+  mockGetSupportedWallets: vi.fn(),
+  mockSetWallet: vi.fn(),
 }));
 
-import * as freighterApi from '@stellar/freighter-api';
+vi.mock('./views/shared', () => ({
+  API_BASE: 'http://localhost:5000',
+  HORIZON_BASE: 'http://localhost:5001',
+  walletKit: {
+    getAddress: mockGetAddress,
+    getSupportedWallets: mockGetSupportedWallets,
+    setWallet: mockSetWallet,
+  },
+}));
+
+vi.mock('./views/Dashboard.jsx', async () => {
+  const React = await import('react');
+  const NetworkBadge = (await import('./components/NetworkBadge.jsx')).default;
+  function DashboardMock({ onConnectWallet, userPublicKey }) {
+    const [isConnecting, setIsConnecting] = React.useState(false);
+    const connect = async () => {
+      setIsConnecting(true);
+      await onConnectWallet();
+      setIsConnecting(false);
+    };
+    return React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(NetworkBadge),
+      React.createElement('span', null, userPublicKey || 'Wallet disconnected'),
+      isConnecting && React.createElement('span', { role: 'status' }, 'Connecting wallet...'),
+      React.createElement('button', { onClick: connect }, 'Connect Wallet'),
+    );
+  }
+  return {
+    default: DashboardMock,
+  };
+});
 
 describe('App wallet persistence', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
+    mockGetAddress.mockResolvedValue(TEST_PUBLIC_KEY);
+    mockGetSupportedWallets.mockResolvedValue([
+      { id: 'freighter', name: 'Freighter', isAvailable: true, icon: '/freighter.svg' },
+    ]);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({}) }));
   });
 
   afterEach(() => {
     cleanup();
     localStorage.clear();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it('persists the connected public key to localStorage after a successful connection', async () => {
-    freighterApi.isConnected.mockResolvedValue({ isConnected: true });
-    freighterApi.requestAccess.mockResolvedValue({ publicKey: TEST_PUBLIC_KEY });
-    freighterApi.getPublicKey.mockResolvedValue({ publicKey: TEST_PUBLIC_KEY });
-
     render(<App />);
 
     const connectButton = await screen.findByRole('button', { name: /connect/i });
     connectButton.click();
+    (await screen.findByRole('button', { name: 'Freighter' })).click();
 
     await waitFor(() => {
       expect(localStorage.getItem(STORAGE_KEY)).toBe(TEST_PUBLIC_KEY);
@@ -42,13 +77,10 @@ describe('App wallet persistence', () => {
 
   it('restores a previously connected wallet on load via silent reconnection', async () => {
     localStorage.setItem(STORAGE_KEY, TEST_PUBLIC_KEY);
-    freighterApi.isConnected.mockResolvedValue({ isConnected: true });
-    freighterApi.getPublicKey.mockResolvedValue({ publicKey: TEST_PUBLIC_KEY });
-
     render(<App />);
 
     await waitFor(() => {
-      expect(freighterApi.getPublicKey).toHaveBeenCalled();
+      expect(mockGetAddress).toHaveBeenCalled();
     });
 
     expect(await screen.findByText(new RegExp(TEST_PUBLIC_KEY.slice(0, 6)))).toBeTruthy();
@@ -57,8 +89,7 @@ describe('App wallet persistence', () => {
 
   it('clears storage and shows the connect prompt when silent reconnection fails', async () => {
     localStorage.setItem(STORAGE_KEY, TEST_PUBLIC_KEY);
-    freighterApi.isConnected.mockResolvedValue({ isConnected: false });
-    freighterApi.getPublicKey.mockRejectedValue(new Error('Wallet locked'));
+    mockGetAddress.mockRejectedValue(new Error('Wallet locked'));
 
     render(<App />);
 
@@ -71,16 +102,24 @@ describe('App wallet persistence', () => {
 
   it('shows a spinner while connecting and an error after the wallet times out', async () => {
     vi.useFakeTimers();
-    freighterApi.isConnected.mockResolvedValue({ isConnected: true });
     // Simulate a wallet extension that never responds.
-    freighterApi.requestAccess.mockReturnValue(new Promise(() => {}));
-    freighterApi.getPublicKey.mockReturnValue(new Promise(() => {}));
+    mockGetAddress.mockReturnValue(new Promise(() => {}));
 
     render(<App />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
-    const connectButton = await screen.findByRole('button', { name: /connect/i });
-    act(() => {
+    const connectButton = screen.getByRole('button', { name: /connect/i });
+    await act(async () => {
       connectButton.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      screen.getByRole('button', { name: 'Freighter' }).click();
+      await Promise.resolve();
     });
 
     // Spinner is visible during the connection attempt.
@@ -88,10 +127,10 @@ describe('App wallet persistence', () => {
 
     // Advance past the 10s timeout.
     await act(async () => {
-      vi.advanceTimersByTime(10000);
+      vi.advanceTimersByTime(15000);
     });
 
-    expect(await screen.findByText(/timed out/i)).toBeTruthy();
+    expect(screen.getByText(/timed out/i)).toBeTruthy();
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
 
     // User can retry without refreshing.
@@ -172,14 +211,14 @@ describe('App network badge', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
-    freighterApi.isConnected.mockResolvedValue({ isConnected: false });
-    freighterApi.getPublicKey.mockRejectedValue(new Error('Wallet locked'));
+    mockGetAddress.mockRejectedValue(new Error('Wallet locked'));
   });
 
   afterEach(() => {
     cleanup();
     localStorage.clear();
     import.meta.env.VITE_NETWORK = originalNetwork;
+    vi.unstubAllGlobals();
   });
 
   it('renders a green badge for mainnet', async () => {
@@ -187,10 +226,10 @@ describe('App network badge', () => {
 
     render(<App />);
 
-    const badge = await screen.findByTestId('network-badge');
+    const badge = await screen.findByText(/mainnet/i);
     expect(badge).toBeTruthy();
     expect(badge.textContent).toMatch(/mainnet/i);
-    expect(badge.className).toMatch(/green/);
+    expect(badge.className).toMatch(/mainnet/);
   });
 
   it('renders a yellow badge for testnet', async () => {
@@ -198,10 +237,10 @@ describe('App network badge', () => {
 
     render(<App />);
 
-    const badge = await screen.findByTestId('network-badge');
+    const badge = await screen.findByText(/testnet/i);
     expect(badge).toBeTruthy();
     expect(badge.textContent).toMatch(/testnet/i);
-    expect(badge.className).toMatch(/yellow|amber/);
+    expect(badge.className).toMatch(/testnet/);
   });
 
   it('defaults to a testnet badge when VITE_NETWORK is unset', async () => {
@@ -209,9 +248,9 @@ describe('App network badge', () => {
 
     render(<App />);
 
-    const badge = await screen.findByTestId('network-badge');
+    const badge = await screen.findByText(/testnet/i);
     expect(badge).toBeTruthy();
     expect(badge.textContent).toMatch(/testnet/i);
-    expect(badge.className).toMatch(/yellow|amber/);
+    expect(badge.className).toMatch(/testnet/);
   });
 });

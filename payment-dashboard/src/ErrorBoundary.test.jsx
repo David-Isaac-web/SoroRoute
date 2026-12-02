@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import ErrorBoundary from './ErrorBoundary.jsx'
 
+/** @returns {import('react').ReactElement} */
 function Bomb() {
   throw new Error('boom')
 }

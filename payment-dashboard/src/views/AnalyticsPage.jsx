@@ -28,7 +28,7 @@ import {
 /**
  * @typedef {Object} AnalyticsPageProps
  * @property {string | null | undefined} [userPublicKey]
- * @property {() => Promise<void> | void} onConnectWallet
+ * @property {() => Promise<{ ok?: boolean, error?: string, address?: string }> | void} onConnectWallet
  * @property {() => void} onDisconnectWallet
  * @property {() => void} onDashboardClick
  * @property {() => void} onHistoryClick

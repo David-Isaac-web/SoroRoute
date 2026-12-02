@@ -3,16 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLatencyTracker } from './useLatencyTracker';
 
 describe('useLatencyTracker', () => {
-  let originalFetch;
+  const mockFetch = vi.fn();
 
   beforeEach(() => {
     vi.useFakeTimers();
-    originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: true }));
+    mockFetch.mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', mockFetch);
   });
 
   afterEach(() => {
-    globalThis.fetch = originalFetch;
+    vi.unstubAllGlobals();
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.restoreAllMocks();
@@ -31,7 +31,7 @@ describe('useLatencyTracker', () => {
       vi.advanceTimersByTime(0);
     });
 
-    const callsBeforeUnmount = globalThis.fetch.mock.calls.length;
+    const callsBeforeUnmount = mockFetch.mock.calls.length;
 
     unmount();
 
@@ -40,7 +40,7 @@ describe('useLatencyTracker', () => {
       vi.advanceTimersByTime(120000);
     });
 
-    expect(globalThis.fetch.mock.calls.length).toBe(callsBeforeUnmount);
+    expect(mockFetch.mock.calls.length).toBe(callsBeforeUnmount);
   });
 
   it('does not update state after unmount (no React warnings)', async () => {

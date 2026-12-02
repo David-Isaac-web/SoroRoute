@@ -17,6 +17,7 @@ vi.mock('@creit.tech/stellar-wallets-kit', () => {
 
 const PUBLIC_KEY = 'GABC1234567890ABCDEF1234567890ABCDEF1234567890ABCDEF1234567890AB';
 const noop = () => {};
+const connectWallet = async () => ({ ok: true, address: PUBLIC_KEY });
 
 const makeRecord = (id) => ({
   id: String(id),
@@ -44,7 +45,7 @@ const renderPage = (key = PUBLIC_KEY) =>
     <HistoryPage
       userPublicKey={key}
       setUserPublicKey={noop}
-      onConnectWallet={noop}
+      onConnectWallet={connectWallet}
       onDisconnectWallet={noop}
       onRefreshBalance={noop}
       onDashboardClick={noop}
@@ -95,7 +96,7 @@ describe('HistoryPage pagination', () => {
     const prevBtn = screen.getByRole('button', { name: /previous/i });
     expect(nextBtn).toBeTruthy();
     expect(prevBtn).toBeTruthy();
-    expect(prevBtn.disabled).toBe(true);
+    expect(prevBtn).toBeDisabled();
   });
 
   it('disables "Next" when there is no next page', async () => {
@@ -109,7 +110,7 @@ describe('HistoryPage pagination', () => {
     renderPage();
 
     await waitFor(() => expect(screen.queryByText('Loading transactions...')).toBeNull());
-    expect(screen.getByRole('button', { name: /next/i }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
   });
 
   it('fetches the following page when "Next" is clicked', async () => {
@@ -165,7 +166,7 @@ describe('HistoryPage pagination', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 
     const prevBtn = screen.getByRole('button', { name: /previous/i });
-    await waitFor(() => expect(prevBtn.disabled).toBe(false));
+    await waitFor(() => expect(prevBtn).not.toBeDisabled());
     fireEvent.click(prevBtn);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
@@ -176,8 +177,10 @@ describe('HistoryPage pagination', () => {
   });
 
   it('shows a loading spinner during page transitions', async () => {
-    let resolvePage2;
-    const page2Promise = new Promise((resolve) => { resolvePage2 = resolve; });
+    let resolvePage2 = () => {};
+    const page2Promise = new Promise((resolve) => {
+      resolvePage2 = () => resolve({ ok: true, json: async () => makeHorizonResponse([], null) });
+    });
     const page1 = Array.from({ length: 50 }, (_, i) => makeRecord(i + 1));
 
     const fetchMock = vi.fn()
@@ -194,9 +197,13 @@ describe('HistoryPage pagination', () => {
     const nextBtn = await screen.findByRole('button', { name: /next/i });
     fireEvent.click(nextBtn);
 
-    await waitFor(() => expect(screen.queryByText('Loading transactions...')).not.toBeNull());
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: 'Loading transactions...' })).toBeInTheDocument(),
+    );
 
-    resolvePage2({ ok: true, json: async () => makeHorizonResponse([], null) });
-    await waitFor(() => expect(screen.queryByText('Loading transactions...')).toBeNull());
+    resolvePage2();
+    await waitFor(() =>
+      expect(screen.queryByRole('status', { name: 'Loading transactions...' })).toBeNull(),
+    );
   });
 });

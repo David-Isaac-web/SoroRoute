@@ -55,7 +55,7 @@ vi.mock('@stellar-tags/payment-router', () => {
 
 // ── Mock react-hot-toast so we can inspect calls ──
 vi.mock('react-hot-toast', async (importOriginal) => {
-  const actual = await importOriginal();
+  const actual = /** @type {typeof import('react-hot-toast')} */ (await importOriginal());
   return {
     ...actual,
     default: {
@@ -73,6 +73,7 @@ import Dashboard from './Dashboard';
 const PUBLIC_KEY = 'GABC1234567890ABCDEF1234567890ABCDEF1234567890ABCDEF1234567890AB';
 const RECIPIENT_KEY = 'GBOB1234567890ABCDEF1234567890ABCDEF1234567890ABCDEF1234567890AB';
 const noop = () => {};
+const connectWallet = async () => ({ ok: true });
 
 const SIGNING_CANCELLED_MSG =
   'Transaction signing was cancelled or failed — no transaction was submitted.';
@@ -85,10 +86,13 @@ const renderDashboard = (publicKey = PUBLIC_KEY) =>
       isRefreshing={false}
       balanceError=""
       onRefreshBalance={noop}
-      onConnectWallet={noop}
+      onConnectWallet={connectWallet}
       onDisconnectWallet={noop}
-      onNavigate={noop}
-      registrationState="existing"
+      onRegisterClick={noop}
+      onAnalyticsClick={noop}
+      onHistoryClick={noop}
+      onHelpClick={noop}
+      canRegister={false}
       onRegistrationStateChange={noop}
     />,
   );
@@ -212,7 +216,7 @@ describe('Dashboard – signing-failure path', () => {
 
     // After the failure the button must be re-enabled (not disabled)
     const reenabledBtn = screen.getByRole('button', { name: /send payment/i });
-    expect(reenabledBtn.disabled).toBe(false);
+    expect(reenabledBtn).not.toBeDisabled();
   });
 
   it('does NOT call toast.success after a signing failure', async () => {
@@ -317,7 +321,7 @@ describe('Dashboard – keyboard and screen reader support', () => {
 
     const form = screen.getByRole('form', { name: /send payment/i });
     await waitFor(() =>
-      expect(form.querySelector('[role="status"]').textContent).toMatch(/User declined/),
+      expect(form.querySelector('[role="status"]').textContent).toBe(SIGNING_CANCELLED_MSG),
     );
   });
 

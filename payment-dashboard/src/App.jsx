@@ -34,7 +34,7 @@ function persistWalletKey(publicKey) {
   try {
     localStorage.setItem(WALLET_STORAGE_KEY, publicKey);
   } catch (err) {
-    logger.error('Failed to persist wallet key:', err);
+    logger.error({ err }, 'Failed to persist wallet key');
   }
 }
 
@@ -42,7 +42,7 @@ function clearStoredWalletKey() {
   try {
     localStorage.removeItem(WALLET_STORAGE_KEY);
   } catch (err) {
-    logger.error('Failed to clear stored wallet key:', err);
+    logger.error({ err }, 'Failed to clear stored wallet key');
   }
 }
 
@@ -197,7 +197,7 @@ const [activeView, setActiveView] = useState('dashboard')
         if (cancelled) {
           return;
         }
-        logger.error('Silent wallet reconnection failed:', err);
+        logger.error({ err }, 'Silent wallet reconnection failed');
         clearStoredWalletKey();
         setUserPublicKey('');
       }
@@ -211,12 +211,12 @@ const [activeView, setActiveView] = useState('dashboard')
   }, []);
 
   const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
-  /** @type {import('react').MutableRefObject<((result: { ok: boolean, error?: string }) => void) | null>} */
+  /** @type {import('react').MutableRefObject<((result: { ok: boolean, error?: string, address?: string }) => void) | null>} */
   const resolveWalletModalRef = useRef(null);
 
   /**
    * Closes the wallet dialog and settles the pending handleConnectWallet call.
-   * @param {{ ok: boolean, error?: string }} result
+   * @param {{ ok: boolean, error?: string, address?: string }} result
    */
   const settleWalletModal = (result) => {
     setIsWalletModalOpen(false);
@@ -227,7 +227,7 @@ const [activeView, setActiveView] = useState('dashboard')
   /**
    * Opens the wallet dialog. Resolves once the user has connected a wallet,
    * the connection failed, or the dialog was dismissed.
-   * @returns {Promise<{ ok: boolean, error?: string }>}
+   * @returns {Promise<{ ok: boolean, error?: string, address?: string }>}
    */
   const handleConnectWallet = () =>
     new Promise((resolve) => {
@@ -275,11 +275,12 @@ const [activeView, setActiveView] = useState('dashboard')
       persistWalletKey(publicKey);
       setUserPublicKey(publicKey);
       logger.debug("Wallet connected successfully.");
-      resolve?.({ ok: true });
+      resolve?.({ ok: true, address: publicKey });
     } catch (err) {
-      logger.error("Wallet connection failed:", err);
-      toast.error("Failed to connect wallet.");
-      resolve?.({ ok: false, error: "Failed to connect wallet." });
+      logger.error({ err }, "Wallet connection failed");
+      const errorMessage = err instanceof Error ? err.message : "Failed to connect wallet.";
+      toast.error(errorMessage);
+      resolve?.({ ok: false, error: errorMessage });
     }
   };
 
@@ -552,7 +553,6 @@ const [activeView, setActiveView] = useState('dashboard')
 
         <HelpPage
           userPublicKey={userPublicKey}
-          onConnectWallet={handleConnectWallet}
           onDisconnectWallet={handleDisconnectWallet}
           onDashboardClick={() => handleNavigate("dashboard")}
           onAnalyticsClick={() => handleNavigate("analytics")}
@@ -631,8 +631,11 @@ const [activeView, setActiveView] = useState('dashboard')
           onRefreshBalance={loadBalance}
           onConnectWallet={handleConnectWallet}
           onDisconnectWallet={handleDisconnectWallet}
-          onNavigate={handleNavigate}
-          registrationState={registrationState}
+          canRegister={registrationState !== 'existing'}
+          onRegisterClick={() => handleNavigate('register')}
+          onAnalyticsClick={() => handleNavigate('analytics')}
+          onHistoryClick={() => handleNavigate('history')}
+          onHelpClick={() => handleNavigate('help')}
           onRegistrationStateChange={handleRegistrationStateChange}
         />
       </Suspense>

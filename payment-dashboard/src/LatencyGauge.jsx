@@ -8,9 +8,7 @@ import { useDebounce } from './useDebounce'
  * not cause layout thrashing.  Updates are coalesced and only applied after
  * the value has been stable for DEBOUNCE_MS milliseconds.
  *
- * @param {number|null} latency - Latency in milliseconds
- * @param {'idle'|'checking'|'healthy'|'unhealthy'} status - Status: idle, checking, healthy, unhealthy
- * @param {number} [debounceMs=150] - Debounce window in milliseconds
+ * @param {{ latency: number | null, status: 'idle' | 'checking' | 'healthy' | 'unhealthy', debounceMs?: number }} props
  * @returns {import('react').ReactElement}
  */
 export const LatencyGauge = ({ latency, status, debounceMs = 150 }) => {

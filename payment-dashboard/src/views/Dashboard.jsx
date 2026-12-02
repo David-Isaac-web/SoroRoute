@@ -22,10 +22,13 @@ import {
   useWalletMenu,
 } from './shared';
 
+const SIGNING_CANCELLED_MESSAGE =
+  'Transaction signing was cancelled or failed — no transaction was submitted.';
+
 /**
  * @typedef {Object} DashboardProps
  * @property {string | null | undefined} [userPublicKey]
- * @property {() => Promise<{ ok: boolean, error?: string }>} onConnectWallet
+ * @property {() => Promise<{ ok: boolean, error?: string, address?: string }>} onConnectWallet
  * @property {() => void} onDisconnectWallet
  * @property {string | number | null | undefined} [balance]
  * @property {boolean} [isRefreshing]
@@ -57,7 +60,7 @@ function Dashboard({
   onRegistrationStateChange,
   canRegister,
 }) {
-  const [isNavOpen, setIsNavOpen] = useNavState();
+  const [, setIsNavOpen] = useNavState();
   const {
     menuRef,
     triggerRef: walletMenuTriggerRef,
@@ -361,8 +364,7 @@ function Dashboard({
           throw new Error("The wallet did not return a signed transaction.");
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        throw new Error(`Wallet signing failed: ${message}`, { cause: err });
+        throw new Error(SIGNING_CANCELLED_MESSAGE, { cause: err });
       }
 
       toast.success("Payment submitted.", { id: toastId });
@@ -398,18 +400,17 @@ function Dashboard({
   return (
     <div className="dashboard">
       <MobileNav
-        isOpen={isNavOpen}
-        onClose={closeNav}
-        onNavigate={handleNav}
+        active="dashboard"
+        onDashboardClick={closeNav}
+        onHistoryClick={() => handleNav(onHistoryClick)}
+        onAnalyticsClick={() => handleNav(onAnalyticsClick)}
+        onHelpClick={() => handleNav(onHelpClick)}
         onRegisterClick={onRegisterClick}
-        onAnalyticsClick={onAnalyticsClick}
-        onHistoryClick={onHistoryClick}
-        onHelpClick={onHelpClick}
         canRegister={canRegister}
       />
       <header className="dashboard-header">
         <NetworkBadge />
-        <LatencyGauge tracker={latencyTracker} />
+        <LatencyGauge latency={latencyTracker.latency} status={latencyTracker.status} />
         <div className="wallet-menu" ref={menuRef}>
           <button
             type="button"
@@ -495,6 +496,8 @@ function Dashboard({
               setShowRecent(false);
             }}
             onClear={clearAddresses}
+            isVisible={showRecent}
+            onClose={() => setShowRecent(false)}
           />
         )}
 
